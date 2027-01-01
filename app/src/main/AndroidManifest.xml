@@ -36,7 +36,18 @@
         <activity
             android:name=".PostcardsActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
-            android:exported="false" />
+            android:exported="true"
+            android:launchMode="singleTop">
+            <!-- Google sign-in return from henrypc.vercel.app -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="auth"
+                    android:scheme="henrypc" />
+            </intent-filter>
+        </activity>
 
         <service
             android:name=".MockLocationService"
