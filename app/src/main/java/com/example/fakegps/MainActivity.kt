@@ -24,9 +24,11 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -37,6 +39,8 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_PERMISSIONS = 2001
         private const val SEARCH_TIMEOUT_MS = 8000
+        @Volatile
+        private var updateCheckStarted: Boolean = false
     }
 
     private lateinit var statusDot: View
@@ -60,6 +64,7 @@ class MainActivity : Activity() {
     private var selectedLng: Double = MockStatus.DEFAULT_LNG
     private var mapReady: Boolean = false
     private var favorites: MutableList<FavoritePlace> = mutableListOf()
+    private var pendingInstallApk: File? = null
 
     private val statusListener: (MockStatus) -> Unit = { status ->
         runOnUiThread { renderStatus(status) }
@@ -75,6 +80,7 @@ class MainActivity : Activity() {
         setupListeners()
         renderFavorites()
         requestNeededPermissions()
+        maybeCheckForUpdates(savedInstanceState)
     }
 
     override fun onStart() {
@@ -398,6 +404,120 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    private fun maybeCheckForUpdates(savedInstanceState: Bundle?) {
+        if (savedInstanceState != null || updateCheckStarted) return
+        updateCheckStarted = true
+        UpdateManager.checkForUpdate(this) { info ->
+            runOnUiThread {
+                if (info == null || isFinishing || isDestroyed) return@runOnUiThread
+                showUpdateDialog(info)
+            }
+        }
+    }
+
+    private fun showUpdateDialog(info: UpdateInfo) {
+        val current = UpdateManager.currentVersionName(this)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.update_title)
+            .setMessage(getString(R.string.update_message, info.versionName, current))
+            .setPositiveButton(R.string.update_now) { _, _ -> startUpdateDownload(info) }
+            .setNegativeButton(R.string.update_later, null)
+            .show()
+    }
+
+    private fun startUpdateDownload(info: UpdateInfo) {
+        val density = resources.displayMetrics.density
+        val pad = (20 * density).toInt()
+
+        val label = TextView(this).apply {
+            textSize = 14f
+            setTextColor(getColor(R.color.text_primary))
+            text = getString(R.string.update_downloading, info.versionName, 0)
+        }
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            isIndeterminate = true
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+            addView(label)
+            addView(
+                bar,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = pad / 2 }
+            )
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.update_downloading_title)
+            .setView(container)
+            .setCancelable(false)
+            .show()
+
+        UpdateManager.downloadUpdate(
+            this,
+            info,
+            onProgress = { percent, _, _ ->
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (bar.isIndeterminate) bar.isIndeterminate = false
+                    bar.progress = percent
+                    label.text = getString(R.string.update_downloading, info.versionName, percent)
+                }
+            },
+            onDone = { file ->
+                runOnUiThread {
+                    dialog.dismiss()
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (file == null) {
+                        Toast.makeText(this, R.string.update_download_failed, Toast.LENGTH_LONG).show()
+                    } else {
+                        beginInstall(file)
+                    }
+                }
+            }
+        )
+    }
+
+    private fun beginInstall(file: File) {
+        if (UpdateManager.canInstallPackages(this)) {
+            if (!UpdateManager.launchInstaller(this, file)) {
+                Toast.makeText(this, R.string.update_install_failed, Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        pendingInstallApk = file
+        AlertDialog.Builder(this)
+            .setTitle(R.string.update_permission_title)
+            .setMessage(R.string.update_permission_message)
+            .setPositiveButton(R.string.update_permission_open) { _, _ ->
+                UpdateManager.openInstallPermissionSettings(this)
+            }
+            .setNegativeButton(R.string.update_later) { _, _ ->
+                pendingInstallApk = null
+            }
+            .setOnCancelListener {
+                pendingInstallApk = null
+            }
+            .show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val pending = pendingInstallApk ?: return
+        pendingInstallApk = null
+        if (UpdateManager.canInstallPackages(this)) {
+            if (!UpdateManager.launchInstaller(this, pending)) {
+                Toast.makeText(this, R.string.update_install_failed, Toast.LENGTH_LONG).show()
+            }
+        } else {
+            Toast.makeText(this, R.string.update_permission_needed, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun openDeveloperOptions() {
