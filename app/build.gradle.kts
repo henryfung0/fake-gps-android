@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.fakegps"
         minSdk = 24
         targetSdk = 33
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
     }
 
     buildTypes {
@@ -45,4 +45,5 @@ android {
 dependencies {
     implementation("org.jetbrains.kotlin:kotlin-stdlib:1.9.24")
     implementation("androidx.core:core:1.10.1")
+    implementation("com.google.android.gms:play-services-location:21.0.1")
 }

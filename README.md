@@ -72,7 +72,7 @@ app/src/main/
 ├── java/com/example/fakegps/
 │   ├── MainActivity.kt              # UI, search, favorites, map bridge
 │   ├── PostcardsActivity.kt         # Postcards tab: henrypc sync, filters, tap-to-set mock GPS
-│   ├── MockLocationService.kt       # Foreground service pushing mock locations (GPS + network)
+│   ├── MockLocationService.kt       # Foreground service pushing mock locations (GPS + network + fused, FLP mock mode)
 │   ├── MockLocationState.kt         # Shared state + SharedPreferences persistence
 │   └── UpdateManager.kt             # GitHub release check, APK download, installer launch
 └── res/                             # Layout, drawables, strings, theme
@@ -80,7 +80,8 @@ app/src/main/
 
 ## How It Works
 
-- The service registers test providers for `gps` and `network` via `LocationManager.addTestProvider`, then pushes a fresh `Location` once per second with `setTestProviderLocation`.
+- The service registers test providers for `gps` and `network` — plus the platform `fused` provider on Android 12+ — via `LocationManager.addTestProvider`, then pushes a fresh `Location` once per second with `setTestProviderLocation`.
+- To stop Google Play Services' Fused Location Provider from reporting real fixes alongside the mock, the service also enables FLP mock mode (`setMockMode(true)`), calls `setMockLocation` on every tick, and clears mock mode when stopped.
 - Latitude/longitude are validated and clamped; with jitter enabled, each tick applies up to ±2 m of random offset.
 - The map is rendered by Leaflet from a CDN over OpenStreetMap tiles and communicates with the app through a `JavascriptInterface` bridge.
 

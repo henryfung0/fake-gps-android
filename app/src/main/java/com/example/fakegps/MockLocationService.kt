@@ -1,5 +1,6 @@
 package com.example.fakegps
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,6 +9,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.location.Criteria
@@ -20,6 +22,9 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Process
 import android.os.SystemClock
+import android.util.Log
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationServices
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.random.Random
@@ -35,16 +40,25 @@ class MockLocationService : Service() {
         const val EXTRA_LNG = "extra_lng"
         const val EXTRA_JITTER = "extra_jitter"
 
+        private const val TAG = "MockLocationService"
         private const val CHANNEL_ID = "mock_location_channel"
         private const val NOTIFICATION_ID = 1001
         private const val UPDATE_INTERVAL_MS = 1000L
         private const val DEFAULT_ACCURACY_METERS = 3.0f
         private const val DEFAULT_ALTITUDE_METERS = 15.0
+        private const val FLP_PROVIDER_NAME = "fused"
 
-        private val PROVIDERS = listOf(
-            LocationManager.GPS_PROVIDER,
-            LocationManager.NETWORK_PROVIDER
-        )
+        private fun providerNames(): List<String> {
+            val providers = mutableListOf(
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Platform fused provider (LocationManager.FUSED_PROVIDER), used by Criteria-based requests.
+                providers.add(LocationManager.FUSED_PROVIDER)
+            }
+            return providers
+        }
 
         fun start(context: Context, lat: Double, lng: Double, jitter: Boolean) {
             val intent = Intent(context, MockLocationService::class.java).apply {
@@ -84,6 +98,18 @@ class MockLocationService : Service() {
     private var workerHandler: Handler? = null
 
     private val activeProviders = mutableListOf<String>()
+
+    @Volatile
+    private var fusedClient: FusedLocationProviderClient? = null
+
+    @Volatile
+    private var flpMockModeRequested: Boolean = false
+
+    @Volatile
+    private var flpMockModeEnabled: Boolean = false
+
+    @Volatile
+    private var flpPushFailureLogged: Boolean = false
 
     @Volatile
     private var targetLat: Double = MockStatus.DEFAULT_LAT
@@ -191,6 +217,7 @@ class MockLocationService : Service() {
         }
 
         running = true
+        enableFlpMockMode()
         MockLocationState.update {
             it.copy(
                 isRunning = true,
@@ -213,6 +240,7 @@ class MockLocationService : Service() {
 
     private fun stopMocking() {
         running = false
+        disableFlpMockMode()
         workerHandler?.removeCallbacks(pushRunnable)
         workerThread?.quitSafely()
         workerThread = null
@@ -267,7 +295,7 @@ class MockLocationService : Service() {
         var registeredAny = false
         var securityError = false
 
-        for (provider in PROVIDERS) {
+        for (provider in providerNames()) {
             try {
                 try {
                     locationManager.removeTestProvider(provider)
@@ -346,6 +374,78 @@ class MockLocationService : Service() {
         activeProviders.clear()
     }
 
+    private fun fusedClientOrNull(): FusedLocationProviderClient? {
+        fusedClient?.let { return it }
+        return try {
+            LocationServices.getFusedLocationProviderClient(applicationContext).also {
+                fusedClient = it
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Fused Location Provider unavailable", e)
+            null
+        }
+    }
+
+    private fun enableFlpMockMode() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.w(TAG, "FLP mock mode skipped: location permission not granted")
+            return
+        }
+        val client = fusedClientOrNull() ?: return
+        if (flpMockModeRequested) return
+        flpMockModeRequested = true
+        flpPushFailureLogged = false
+        try {
+            client.setMockMode(true)
+                .addOnSuccessListener {
+                    if (running) {
+                        flpMockModeEnabled = true
+                    } else {
+                        // Mocking stopped before mock mode was confirmed; clear it again.
+                        flpMockModeRequested = false
+                        flpMockModeEnabled = false
+                        clearFlpMockMode(client)
+                    }
+                }
+                .addOnFailureListener { e ->
+                    flpMockModeRequested = false
+                    Log.w(TAG, "FLP setMockMode(true) failed", e)
+                }
+        } catch (e: Exception) {
+            flpMockModeRequested = false
+            Log.w(TAG, "FLP setMockMode(true) failed", e)
+        }
+    }
+
+    private fun disableFlpMockMode() {
+        val client = fusedClient
+        if (client == null) {
+            flpMockModeRequested = false
+            flpMockModeEnabled = false
+            return
+        }
+        if (!flpMockModeRequested && !flpMockModeEnabled) return
+        flpMockModeRequested = false
+        flpMockModeEnabled = false
+        clearFlpMockMode(client)
+    }
+
+    private fun clearFlpMockMode(client: FusedLocationProviderClient) {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        try {
+            client.setMockMode(false)
+                .addOnFailureListener { e -> Log.w(TAG, "FLP setMockMode(false) failed", e) }
+        } catch (e: Exception) {
+            Log.w(TAG, "FLP setMockMode(false) failed", e)
+        }
+    }
+
     private fun pushMockLocation(): Boolean {
         val now = System.currentTimeMillis()
         val elapsedNanos = SystemClock.elapsedRealtimeNanos()
@@ -411,7 +511,49 @@ class MockLocationService : Service() {
             stopSelf()
             return false
         }
+
+        pushFlpMockLocation(lat, lng, now, elapsedNanos)
         return true
+    }
+
+    private fun pushFlpMockLocation(lat: Double, lng: Double, now: Long, elapsedNanos: Long) {
+        if (!flpMockModeEnabled) return
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val client = fusedClient ?: return
+        val location = Location(FLP_PROVIDER_NAME).apply {
+            latitude = lat
+            longitude = lng
+            altitude = DEFAULT_ALTITUDE_METERS
+            accuracy = DEFAULT_ACCURACY_METERS
+            speed = 0.0f
+            bearing = 0.0f
+            time = now
+            elapsedRealtimeNanos = elapsedNanos
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                verticalAccuracyMeters = 2.0f
+                speedAccuracyMetersPerSecond = 0.5f
+                bearingAccuracyDegrees = 5.0f
+            }
+        }
+        try {
+            client.setMockLocation(location)
+                .addOnSuccessListener { flpPushFailureLogged = false }
+                .addOnFailureListener { e ->
+                    if (!flpPushFailureLogged) {
+                        flpPushFailureLogged = true
+                        Log.w(TAG, "FLP setMockLocation failed", e)
+                    }
+                }
+        } catch (e: Exception) {
+            if (!flpPushFailureLogged) {
+                flpPushFailureLogged = true
+                Log.w(TAG, "FLP setMockLocation failed", e)
+            }
+        }
     }
 
     private fun startForegroundWithType(notification: Notification) {
