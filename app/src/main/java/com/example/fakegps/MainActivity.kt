@@ -207,6 +207,9 @@ class MainActivity : Activity() {
             }
         }
 
+        findViewById<Button>(R.id.postcardsTabBtn).setOnClickListener {
+            startActivity(Intent(this, PostcardsActivity::class.java))
+        }
         devOptionsBtn.setOnClickListener { openDeveloperOptions() }
         errorDevOptionsBtn.setOnClickListener { openDeveloperOptions() }
     }

@@ -22,6 +22,7 @@ Releases are built automatically by CI when a `v*` tag is pushed.
 - ▶️ **One-tap start/stop** — foreground service keeps mock location active while the app is minimized, with a Stop action in the notification
 - 📍 **GPS jitter** — optional ±2 m random drift for apps that expect moving location samples
 - 💾 **Remembers state** — restores the last location, jitter setting, and favorites
+- 📮 **Postcards tab** — browse Pikmin postcards synced live from [henrypc.vercel.app](https://henrypc.vercel.app) (`/meta.json`, `/data/data<N>.json`, `/api/cards`); filter by category/spot, search, tap a card to set its coordinate as the mock GPS location
 - 📴 **Offline fallback** — if map tiles/scripts can't load, the picker falls back to manual coordinates and favorites
 
 ## Requirements
@@ -68,6 +69,7 @@ app/src/main/
 ├── assets/map.html                  # Leaflet map picker + offline fallback
 ├── java/com/example/fakegps/
 │   ├── MainActivity.kt              # UI, search, favorites, map bridge
+│   ├── PostcardsActivity.kt         # Postcards tab: henrypc sync, filters, tap-to-set mock GPS
 │   ├── MockLocationService.kt       # Foreground service pushing mock locations (GPS + network)
 │   └── MockLocationState.kt         # Shared state + SharedPreferences persistence
 └── res/                             # Layout, drawables, strings, theme
