@@ -5,6 +5,12 @@
 
 Android app to spoof/mock GPS location for testing and gaming (Pokémon GO, Monster Hunter Now, etc.).
 
+## Download
+
+**Latest APK:** [app-debug.apk](https://github.com/henryfung0/fake-gps-android/releases/latest/download/app-debug.apk)
+
+Releases are built automatically by CI when a `v*` tag is pushed.
+
 ⚠️ **WARNING**: Using mock location with games may result in account suspension or bans. This app is for personal use only. Use at your own risk. No method is 100% undetectable.
 
 ## Features
