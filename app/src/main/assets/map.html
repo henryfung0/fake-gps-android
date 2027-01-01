@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Fake GPS Map Picker</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    html, body, #map {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #0f172a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .hint {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      background: rgba(15, 23, 42, 0.85);
+      color: #f8fafc;
+      padding: 6px 12px;
+      border-radius: 16px;
+      font-size: 12px;
+      pointer-events: none;
+      border: 1px solid #334155;
+      white-space: nowrap;
+    }
+    #offline {
+      display: none;
+      height: 100%;
+      padding: 24px;
+      box-sizing: border-box;
+      color: #cbd5e1;
+      text-align: center;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    #offline strong {
+      color: #f8fafc;
+      font-size: 15px;
+    }
+    #offline span {
+      font-size: 13px;
+      line-height: 1.45;
+      color: #94a3b8;
+    }
+    #offlineCoords {
+      margin-top: 8px;
+      padding: 8px 14px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      color: #10b981;
+      font-family: monospace;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="hint" class="hint">Tap map or drag pin to pick location</div>
+  <div id="offline">
+    <strong>Map tiles unavailable</strong>
+    <span>You can still mock any location offline by typing coordinates below or tapping a saved favorite.</span>
+    <div id="offlineCoords">35.658600, 139.745400</div>
+  </div>
+
+  <script>
+    var currentLat = 35.6586;
+    var currentLng = 139.7454;
+    var map = null;
+    var marker = null;
+
+    function updateOfflineText() {
+      var el = document.getElementById('offlineCoords');
+      if (el) {
+        el.textContent = currentLat.toFixed(6) + ', ' + currentLng.toFixed(6);
+      }
+    }
+
+    function showOffline() {
+      document.getElementById('map').style.display = 'none';
+      document.getElementById('hint').style.display = 'none';
+      document.getElementById('offline').style.display = 'flex';
+      updateOfflineText();
+    }
+
+    function notifyAndroid(lat, lng) {
+      currentLat = lat;
+      currentLng = lng;
+      updateOfflineText();
+      if (window.AndroidBridge && typeof window.AndroidBridge.onLocationSelected === 'function') {
+        window.AndroidBridge.onLocationSelected(lat, lng);
+      }
+    }
+
+    window.setMarker = function(lat, lng, zoom) {
+      currentLat = lat;
+      currentLng = lng;
+      updateOfflineText();
+      if (!map || !marker) return;
+      var latLng = [lat, lng];
+      marker.setLatLng(latLng);
+      if (zoom && zoom > 0) {
+        map.setView(latLng, zoom, { animate: true });
+      } else {
+        map.panTo(latLng, { animate: true });
+      }
+    };
+
+    function initMap() {
+      if (typeof L === 'undefined') {
+        showOffline();
+        return;
+      }
+
+      map = L.map('map', {
+        zoomControl: true,
+        attributionControl: true
+      }).setView([currentLat, currentLng], 14);
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(map);
+
+      marker = L.marker([currentLat, currentLng], { draggable: true }).addTo(map);
+
+      marker.on('dragend', function() {
+        var pos = marker.getLatLng();
+        notifyAndroid(pos.lat, pos.lng);
+      });
+
+      map.on('click', function(e) {
+        var lat = e.latlng.lat;
+        var lng = e.latlng.lng;
+        marker.setLatLng([lat, lng]);
+        notifyAndroid(lat, lng);
+      });
+
+      setTimeout(function() {
+        if (map) {
+          map.invalidateSize();
+        }
+      }, 250);
+
+      if (window.AndroidBridge && typeof window.AndroidBridge.onMapReady === 'function') {
+        window.AndroidBridge.onMapReady();
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" onload="initMap()" onerror="showOffline()"></script>
+</body>
+</html>

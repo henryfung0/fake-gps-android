@@ -1,0 +1,39 @@
+# Build outputs
+*.apk
+*.aab
+*.ap_
+build/
+.gradle/
+app/build/
+out/
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.project
+.classpath
+.settings/
+.vscode/
+
+# Local config
+local.properties
+gradle.properties.local
+*.keystore
+*.jks
+
+# OS
+.DS_Store
+Thumbs.db
+*~
+
+# Misc
+*.log
+.env
+.env.*
+
+# Tooling
+.codegraph
+.sisyphus/
