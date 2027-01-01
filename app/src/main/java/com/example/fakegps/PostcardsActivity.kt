@@ -21,11 +21,13 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.Spinner
+import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
@@ -61,16 +63,16 @@ class PostcardsActivity : Activity() {
 
     private lateinit var statusText: TextView
     private lateinit var searchInput: EditText
-    private lateinit var categorySpinner: Spinner
-    private lateinit var spotSpinner: Spinner
     private lateinit var grid: GridView
     private lateinit var loadMoreBtn: Button
-    private lateinit var authBtn: Button
-    private lateinit var hideCollectedBtn: Button
-    private lateinit var hideErrorBtn: Button
-    private lateinit var hideUnknownBtn: Button
-    private lateinit var sortBtn: Button
-    private lateinit var colsBtn: Button
+    private lateinit var menuBtn: Button
+    private lateinit var menuPanel: ScrollView
+    private lateinit var menuContent: LinearLayout
+    private lateinit var mapTabBtn: Button
+    private lateinit var postcardsTabBtn: Button
+    private lateinit var settingsTabBtn: Button
+    private var sources: List<String> = emptyList()
+    private var offsets: List<String> = emptyList()
 
     // Google sync state (same account/state as henrypc.vercel.app)
     private lateinit var prefs: SharedPreferences
@@ -110,6 +112,28 @@ class PostcardsActivity : Activity() {
         if (!fromLogin && authToken != null) fetchStateAndMerge()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Language / Google / settings may have changed in the Settings tab
+        val before = lang
+        authToken = prefs.getString("token", null)
+        userLabel = prefs.getString("user", "") ?: ""
+        try {
+            val st = prefs.getString("settings", null)
+            if (st != null) applySettingsJson(JSONObject(st), updateUi = false)
+            collected.clear()
+            collected.addAll(jsonArrayToSet(JSONArray(prefs.getString("collected", "[]"))))
+            wrong.clear()
+            wrong.addAll(jsonArrayToSet(JSONArray(prefs.getString("wrong", "[]"))))
+        } catch (_: Exception) {
+        }
+        if (::mapTabBtn.isInitialized) {
+            updateSettingsUi()
+            if (allCards.isNotEmpty()) applyFilters()
+        }
+        if (before != lang) renderGrid()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -123,6 +147,90 @@ class PostcardsActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    private fun t(key: String): String {
+        val zh = mapOf(
+            "map" to "地圖", "postcards" to "明信片", "settings" to "設定",
+            "search" to "搜尋類別 / 來源 / 座標", "collected" to "已收集",
+            "fly" to "✈ 飛過去", "category" to "類別", "source" to "來源",
+            "spot" to "地點", "location" to "🕐 時區", "order" to "排序",
+            "columns" to "欄數", "hide" to "隱藏", "all" to "全部",
+            "hideCollected" to "隱藏已收集", "hideError" to "隱藏錯誤",
+            "hideUnknown" to "隱藏未知座標", "newest" to "最新在前",
+            "oldest" to "最舊在前", "loadMore" to "載入更多",
+            "loading" to "正在從 henrypc.vercel.app 載入明信片…",
+            "unknownCoord" to "❓ 未知"
+        )
+        val ja = mapOf(
+            "map" to "マップ", "postcards" to "ポストカード", "settings" to "設定",
+            "search" to "カテゴリ / ソース / 座標を検索", "collected" to "収集済み",
+            "fly" to "✈ 飛ぶ", "category" to "カテゴリ", "source" to "ソース",
+            "spot" to "スポット", "location" to "🕐 タイムゾーン", "order" to "並び順",
+            "columns" to "列数", "hide" to "隠す", "all" to "すべて",
+            "hideCollected" to "収集済みを隠す", "hideError" to "エラーを隠す",
+            "hideUnknown" to "座標不明を隠す", "newest" to "新しい順",
+            "oldest" to "古い順", "loadMore" to "もっと読み込む",
+            "loading" to "henrypc.vercel.app から読み込み中…",
+            "unknownCoord" to "❓ 不明"
+        )
+        val en = mapOf(
+            "map" to "Map", "postcards" to "Postcards", "settings" to "Settings",
+            "search" to "Search category / source / coordinate", "collected" to "Collected",
+            "fly" to "✈ Fly there", "category" to "Category", "source" to "Source",
+            "spot" to "Spot", "location" to "🕐 Timezone", "order" to "Order",
+            "columns" to "Columns", "hide" to "Hide", "all" to "All",
+            "hideCollected" to "Hide collected", "hideError" to "Hide error",
+            "hideUnknown" to "Hide unknown coordinate", "newest" to "Newest first",
+            "oldest" to "Oldest first", "loadMore" to "Load more",
+            "loading" to "Loading postcards from henrypc.vercel.app…",
+            "unknownCoord" to "❓ unknown"
+        )
+        return (when (lang) { "zh" -> zh; "ja" -> ja; else -> en })[key] ?: en[key] ?: key
+    }
+
+    /** UTC offset label from longitude (approx., like a solar timezone).
+     *  Unknown-coordinate cards return null and always pass the filter. */
+    private fun offsetOf(card: Postcard): String? {
+        val lng = card.longitude ?: return null
+        val o = Math.round(lng / 15.0).toInt().coerceIn(-12, 14)
+        return "UTC" + if (o >= 0) "+$o" else "$o"
+    }
+
+    private fun isFavorite(card: Postcard): Boolean {
+        val lat = card.latitude ?: return false
+        val lng = card.longitude ?: return false
+        return MockLocationState.loadFavorites(this).any {
+            kotlin.math.abs(it.latitude - lat) < 1e-9 &&
+                kotlin.math.abs(it.longitude - lng) < 1e-9
+        }
+    }
+
+    private fun toggleFavorite(card: Postcard) {
+        val lat = card.latitude; val lng = card.longitude
+        if (lat == null || lng == null || !MockLocationState.isValidCoordinate(lat, lng)) {
+            Toast.makeText(this, "No coordinate — cannot favorite", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val favs = MockLocationState.loadFavorites(this)
+        val existing = favs.firstOrNull {
+            kotlin.math.abs(it.latitude - lat) < 1e-9 &&
+                kotlin.math.abs(it.longitude - lng) < 1e-9
+        }
+        if (existing != null) {
+            favs.remove(existing)
+            Toast.makeText(this, "Removed from favorites", Toast.LENGTH_SHORT).show()
+        } else {
+            favs.add(FavoritePlace("${card.topic} postcard ${card.coord ?: ""}".trim(), lat, lng))
+            Toast.makeText(this, "★ Added to favorites", Toast.LENGTH_SHORT).show()
+        }
+        MockLocationState.saveFavorites(this, favs)
+        renderGrid()
+    }
+
+    private fun toggleCollected(card: Postcard) {
+        if (card.id in collected) collected.remove(card.id) else collected.add(card.id)
+        persistLocal(); schedulePush(); applyFilters()
+    }
+
     // Match the Map page theme (colors.xml / bg_* drawables)
     private fun styleButton(b: Button, primary: Boolean = false): Button = b.apply {
         setBackgroundResource(if (primary) R.drawable.bg_button_start else R.drawable.bg_button_secondary)
@@ -131,23 +239,6 @@ class PostcardsActivity : Activity() {
         minHeight = 0
     }
 
-    private fun darkSpinnerAdapter(items: List<String>): ArrayAdapter<String> =
-        object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                return (super.getView(position, convertView, parent) as TextView).apply {
-                    setTextColor(getColor(R.color.text_primary)); textSize = 13f
-                    setPadding(dp(10), 0, dp(10), 0)
-                }
-            }
-            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
-                return (super.getDropDownView(position, convertView, parent) as TextView).apply {
-                    setTextColor(getColor(R.color.text_primary))
-                    setBackgroundColor(getColor(R.color.bg_card))
-                    setPadding(dp(12), dp(10), dp(12), dp(10))
-                }
-            }
-        }
-
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -155,116 +246,80 @@ class PostcardsActivity : Activity() {
             setBackgroundColor(getColor(R.color.bg_screen))
         }
 
+        // Tabs: Map / Postcards / Settings (language + Google live in Settings)
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val mapTab = Button(this).apply {
-            text = "Map"
+        mapTabBtn = Button(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
             styleButton(this)
             setOnClickListener { finish() }
         }
-        val postcardsTab = Button(this).apply {
-            text = "Postcards"
+        postcardsTabBtn = Button(this).apply {
             isEnabled = false
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) }
             styleButton(this)
         }
-        tabs.addView(mapTab)
-        tabs.addView(postcardsTab)
+        settingsTabBtn = Button(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) }
+            styleButton(this)
+            setOnClickListener {
+                startActivity(Intent(this@PostcardsActivity, SettingsActivity::class.java))
+            }
+        }
+        tabs.addView(mapTabBtn); tabs.addView(postcardsTabBtn); tabs.addView(settingsTabBtn)
         root.addView(tabs)
 
-        authBtn = Button(this).apply {
+        // Top-left menu button + search (menu expands below, like the website)
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
-            )
-            setOnClickListener { onAuthButton() }
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
         }
-        root.addView(authBtn)
-
-        val toggleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        hideCollectedBtn = Button(this).apply {
-            textSize = 12f
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
+        menuBtn = Button(this).apply {
+            text = "☰"
+            textSize = 18f
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(42))
+            styleButton(this)
             setOnClickListener {
-                hideCollected = !hideCollected; onSettingsChanged()
+                val open = menuPanel.visibility != View.VISIBLE
+                menuPanel.visibility = if (open) View.VISIBLE else View.GONE
+                text = if (open) "✕" else "☰"
             }
         }
-        hideErrorBtn = Button(this).apply {
-            textSize = 12f
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
-            setOnClickListener {
-                hideError = !hideError; onSettingsChanged()
-            }
-        }
-        hideUnknownBtn = Button(this).apply {
-            textSize = 12f
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
-            setOnClickListener {
-                hideUnknown = !hideUnknown; onSettingsChanged()
-            }
-        }
-        toggleRow.addView(hideCollectedBtn)
-        toggleRow.addView(hideErrorBtn)
-        toggleRow.addView(hideUnknownBtn)
-        root.addView(toggleRow)
-
-        val sortRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        sortBtn = Button(this).apply {
-            textSize = 12f
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
-            setOnClickListener {
-                sortOrder = if (sortOrder == "newest") "oldest" else "newest"
-                onSettingsChanged()
-            }
-        }
-        colsBtn = Button(this).apply {
-            textSize = 12f
-            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
-            setOnClickListener {
-                cols = if (cols >= 10) 1 else cols + 1
-                onSettingsChanged()
-            }
-        }
-        sortRow.addView(sortBtn)
-        sortRow.addView(colsBtn)
-        root.addView(sortRow)
-
-        statusText = TextView(this).apply {
-            text = "Loading postcards from henrypc.vercel.app…"
-            textSize = 13f
-            setTextColor(getColor(R.color.text_secondary))
-            setPadding(0, dp(8), 0, dp(4))
-        }
-        root.addView(statusText)
-
         searchInput = EditText(this).apply {
-            hint = "Search category / source / coordinate"
             setSingleLine(true)
             textSize = 14f
             setBackgroundResource(R.drawable.bg_input)
             setTextColor(getColor(R.color.text_primary))
             setHintTextColor(getColor(R.color.text_secondary))
             setPadding(dp(12), 0, dp(12), 0)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) }
         }
-        root.addView(searchInput)
+        topRow.addView(menuBtn); topRow.addView(searchInput)
+        root.addView(topRow)
 
-        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        categorySpinner = Spinner(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+        // Scrolling settings menu: Category / Source / Spot / Timezone /
+        // Order / Columns / Hide — same settings as the website, synced.
+        menuContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(12))
         }
-        spotSpinner = Spinner(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+        menuPanel = ScrollView(this).apply {
+            visibility = View.GONE
+            setBackgroundResource(R.drawable.bg_card)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(440)
+            ).apply { topMargin = dp(8) }
+            addView(menuContent)
         }
-        filterRow.addView(categorySpinner)
-        filterRow.addView(spotSpinner)
-        root.addView(filterRow)
+        root.addView(menuPanel)
 
-        categorySpinner.setBackgroundResource(R.drawable.bg_input)
-        spotSpinner.setBackgroundResource(R.drawable.bg_input)
-        spotSpinner.adapter = darkSpinnerAdapter(
-            listOf("All spots", "mushroom", "flower", "hidden", "unknown")
-        )
-        categorySpinner.adapter = darkSpinnerAdapter(listOf("All categories"))
+        statusText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        root.addView(statusText)
 
         grid = GridView(this).apply {
             numColumns = cols
@@ -277,26 +332,17 @@ class PostcardsActivity : Activity() {
         root.addView(grid)
 
         loadMoreBtn = Button(this).apply {
-            text = "Load more"
             visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+            ).apply { topMargin = dp(8) }
+            styleButton(this)
             setOnClickListener {
                 shown += PAGE_SIZE
                 renderGrid()
             }
         }
         root.addView(loadMoreBtn)
-
-        listOf(authBtn, hideCollectedBtn, hideErrorBtn, hideUnknownBtn, sortBtn, colsBtn, loadMoreBtn)
-            .forEach { styleButton(it) }
-        // spacing like Map page
-        listOf(authBtn, toggleRow, sortRow, searchInput, filterRow, loadMoreBtn).forEach {
-            (it.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(8)
-        }
-        listOf(hideErrorBtn, hideUnknownBtn, colsBtn).forEach {
-            (it.layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(8)
-        }
-        (spotSpinner.layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(8)
-
         setContentView(root)
 
         searchInput.addTextChangedListener(object : TextWatcher {
@@ -304,43 +350,138 @@ class PostcardsActivity : Activity() {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
-        val filterListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                if (filtersReady && !applyingSettings) {
-                    // Manual spinner change becomes the synced exclusion setting:
-                    // one category/spot selected = exclude all the others.
-                    if (p === categorySpinner) {
-                        val sel = categorySpinner.selectedItem?.toString()
-                        catEx = if (sel == null || sel == "All categories") {
-                            mutableSetOf()
-                        } else {
-                            topics.filter { it != sel }.toMutableSet()
-                        }
-                    } else if (p === spotSpinner) {
-                        val sel = spotSpinner.selectedItem?.toString()
-                        val spots = listOf("mushroom", "flower", "hidden", "unknown")
-                        spotEx = if (sel == null || sel == "All spots") {
-                            mutableSetOf()
-                        } else {
-                            spots.filter { it != sel }.toMutableSet()
-                        }
-                    }
-                    persistLocal()
-                    schedulePush()
-                }
-                applyFilters()
-            }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
-        }
-        categorySpinner.onItemSelectedListener = filterListener
-        spotSpinner.onItemSelectedListener = filterListener
-
         grid.setOnItemClickListener { _, _, position, _ ->
             val card = filtered.getOrNull(position) ?: return@setOnItemClickListener
             showCardDialog(card)
         }
-        updateAuthUi()
         updateSettingsUi()
+    }
+
+    private fun menuSectionTitle(title: String, onAll: (() -> Unit)?) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(14) }
+        }
+        row.addView(TextView(this).apply {
+            text = title; textSize = 15f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        if (onAll != null) row.addView(Button(this).apply {
+            text = t("all"); textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(dp(72), dp(34))
+            styleButton(this)
+            setOnClickListener { onAll() }
+        })
+        menuContent.addView(row)
+    }
+
+    private fun menuCheck(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+        val cb = CheckBox(this).apply {
+            text = label; textSize = 13f
+            setTextColor(getColor(R.color.text_primary))
+            isChecked = checked
+            setPadding(dp(4), dp(2), 0, dp(2))
+        }
+        cb.setOnCheckedChangeListener { _, isChecked -> onChange(isChecked) }
+        menuContent.addView(cb)
+    }
+
+    private fun exclusionSection(
+        title: String,
+        items: List<Pair<String, String>>,
+        excluded: MutableSet<String>
+    ) {
+        menuSectionTitle(title) {
+            excluded.clear(); persistLocal(); schedulePush()
+            updateSettingsUi(); applyFilters()
+        }
+        for ((value, label) in items) {
+            menuCheck(label, value !in excluded) { checked ->
+                if (checked) excluded.remove(value) else excluded.add(value)
+                persistLocal(); schedulePush(); applyFilters()
+            }
+        }
+    }
+
+    private fun rebuildMenu() {
+        if (!::menuContent.isInitialized) return
+        menuContent.removeAllViews()
+        val catCounts = allCards.groupingBy { it.topic }.eachCount()
+        exclusionSection(
+            t("category"),
+            topics.map { it to "$it (${catCounts[it] ?: 0})" },
+            catEx
+        )
+        val srcCounts = allCards.groupingBy { it.source }.eachCount()
+        exclusionSection(
+            t("source"),
+            sources.map { it to "$it (${srcCounts[it] ?: 0})" },
+            srcEx
+        )
+        val spots = listOf("mushroom", "flower", "hidden", "unknown")
+        val spotCounts = allCards.groupingBy { it.spot }.eachCount()
+        exclusionSection(
+            t("spot"),
+            spots.map { it to "$it (${spotCounts[it] ?: 0})" },
+            spotEx
+        )
+        val tzCounts = allCards.mapNotNull { offsetOf(it) }.groupingBy { it }.eachCount()
+        exclusionSection(
+            t("location"),
+            offsets.map { it to "$it (${tzCounts[it] ?: 0})" },
+            tzEx
+        )
+
+        menuSectionTitle(t("order"), null)
+        val orderRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((value, label) in listOf("newest" to t("newest"), "oldest" to t("oldest"))) {
+            orderRow.addView(Button(this).apply {
+                text = label; textSize = 12f
+                layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                    if (value == "oldest") marginStart = dp(8)
+                }
+                styleButton(this, primary = sortOrder == value)
+                setOnClickListener {
+                    sortOrder = value; onSettingsChanged()
+                }
+            })
+        }
+        menuContent.addView(orderRow)
+
+        menuSectionTitle("${t("columns")}: $cols", null)
+        menuContent.addView(SeekBar(this).apply {
+            max = 9
+            progress = cols - 1
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+            )
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        cols = progress + 1
+                        if (::grid.isInitialized) grid.numColumns = cols
+                    }
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) { onSettingsChanged() }
+            })
+        })
+
+        menuSectionTitle(t("hide"), null)
+        menuCheck(t("hideCollected"), hideCollected) {
+            hideCollected = it; persistLocal(); schedulePush(); applyFilters()
+        }
+        menuCheck(t("hideError"), hideError) {
+            hideError = it; persistLocal(); schedulePush(); applyFilters()
+        }
+        menuCheck(t("hideUnknown"), hideUnknown) {
+            hideUnknown = it; persistLocal(); schedulePush(); applyFilters()
+        }
     }
 
     // ---- Google sync ----
@@ -394,25 +535,6 @@ class PostcardsActivity : Activity() {
         spotEx = jsonArrayToSet(st.optJSONArray("spotEx"))
         tzEx = jsonArrayToSet(st.optJSONArray("tzEx"))
         if (updateUi) {
-            applyingSettings = true
-            try {
-                // Show single-selection spinners when the synced exclusions
-                // mean exactly one category/spot; otherwise keep "All" and
-                // let the exclusion sets filter in applyFilters().
-                if (topics.isNotEmpty()) {
-                    val kept = topics.filter { it !in catEx }
-                    val sel = if (kept.size == 1) kept[0] else "All categories"
-                    val idx = (listOf("All categories") + topics).indexOf(sel)
-                    if (idx >= 0) categorySpinner.setSelection(idx)
-                }
-                val spots = listOf("mushroom", "flower", "hidden", "unknown")
-                val keptSpots = spots.filter { it !in spotEx }
-                val spotSel = if (keptSpots.size == 1) keptSpots[0] else "All spots"
-                val sIdx = (listOf("All spots") + spots).indexOf(spotSel)
-                if (sIdx >= 0) spotSpinner.setSelection(sIdx)
-            } finally {
-                applyingSettings = false
-            }
             updateSettingsUi()
             applyFilters()
         }
@@ -429,22 +551,19 @@ class PostcardsActivity : Activity() {
     }
 
     private fun updateAuthUi() {
-        if (!::authBtn.isInitialized) return
-        authBtn.text = if (authToken == null) {
-            "Sign in with Google to sync Collected + settings"
-        } else {
-            "Signed in${if (userLabel.isNotEmpty()) ": $userLabel" else ""} · Sign out"
-        }
+        // Google sign-in lives in the Settings tab now.
     }
 
     private fun updateSettingsUi() {
-        if (!::hideCollectedBtn.isInitialized) return
-        hideCollectedBtn.text = (if (hideCollected) "✓ " else "") + "Hide collected"
-        hideErrorBtn.text = (if (hideError) "✓ " else "") + "Hide error"
-        hideUnknownBtn.text = (if (hideUnknown) "✓ " else "") + "Hide unknown coord"
-        sortBtn.text = if (sortOrder == "newest") "Sort: Newest first" else "Sort: Oldest first"
-        colsBtn.text = "Columns: $cols"
+        if (!::mapTabBtn.isInitialized) return
+        mapTabBtn.text = t("map")
+        postcardsTabBtn.text = t("postcards")
+        settingsTabBtn.text = t("settings")
+        searchInput.hint = t("search")
+        loadMoreBtn.text = t("loadMore")
+        if (allCards.isEmpty()) statusText.text = t("loading")
         if (::grid.isInitialized) grid.numColumns = cols
+        rebuildMenu()
     }
 
     private fun onSettingsChanged() {
@@ -662,9 +781,16 @@ class PostcardsActivity : Activity() {
                 runOnUiThread {
                     allCards = cards
                     topics = cards.map { it.topic }.distinct().sorted()
-                    categorySpinner.adapter = darkSpinnerAdapter(
-                        listOf("All categories") + topics
+                    val srcCounts = cards.groupingBy { it.source }.eachCount()
+                    val priority = listOf("Instagram", "Facebook", "Threads")
+                    sources = srcCounts.keys.sortedWith(
+                        compareBy<String> {
+                            val i = priority.indexOf(it)
+                            if (i >= 0) i else priority.size
+                        }.thenByDescending { srcCounts[it] ?: 0 }
                     )
+                    offsets = cards.mapNotNull { offsetOf(it) }.distinct()
+                        .sortedBy { it.removePrefix("UTC").toIntOrNull() ?: 0 }
                     filtersReady = true
                     applySettingsJson(settingsSnapshot(), updateUi = true)
                 }
@@ -679,13 +805,11 @@ class PostcardsActivity : Activity() {
     private fun applyFilters() {
         if (allCards.isEmpty()) return
         val query = searchInput.text.toString().trim().lowercase(Locale.US)
-        val category = categorySpinner.selectedItem?.toString() ?: "All categories"
-        val spot = spotSpinner.selectedItem?.toString() ?: "All spots"
         filtered = allCards.filter { card ->
-            (category == "All categories" || card.topic == category) &&
-                (spot == "All spots" || card.spot == spot) &&
-                card.topic !in catEx &&
+            card.topic !in catEx &&
+                card.source !in srcEx &&
                 card.spot !in spotEx &&
+                (offsetOf(card)?.let { it !in tzEx } ?: true) &&
                 (!hideCollected || card.id !in collected) &&
                 (!hideError || card.id !in wrong) &&
                 (!hideUnknown || card.coord != null) &&
@@ -704,7 +828,7 @@ class PostcardsActivity : Activity() {
     private fun renderGrid() {
         val visible = filtered.take(shown)
         statusText.text =
-            "${filtered.size} postcards · ${collected.size} collected · tap a card"
+            "${filtered.size} ${t("postcards")} · ${collected.size} ${t("collected")}"
         grid.adapter = PostcardAdapter(visible)
         loadMoreBtn.visibility = if (filtered.size > shown) View.VISIBLE else View.GONE
     }
@@ -900,6 +1024,14 @@ class PostcardsActivity : Activity() {
         return null
     }
 
+    private class CellHolder(
+        val image: ImageView,
+        val label: TextView,
+        val collectedBtn: Button,
+        val starBtn: Button,
+        val flyBtn: Button
+    )
+
     private inner class PostcardAdapter(
         private val cards: List<Postcard>
     ) : BaseAdapter() {
@@ -910,41 +1042,85 @@ class PostcardsActivity : Activity() {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
             val card = cards[position]
             val cell: LinearLayout
-            val image: ImageView
-            val label: TextView
-            if (convertView is LinearLayout && convertView.childCount == 2) {
+            val holder: CellHolder
+            if (convertView is LinearLayout && convertView.tag is CellHolder) {
                 cell = convertView
-                image = cell.getChildAt(0) as ImageView
-                label = cell.getChildAt(1) as TextView
+                holder = cell.tag as CellHolder
             } else {
                 cell = LinearLayout(this@PostcardsActivity).apply {
                     orientation = LinearLayout.VERTICAL
                     setBackgroundResource(R.drawable.bg_card)
                     setPadding(dp(6), dp(6), dp(6), dp(6))
                 }
-                image = ImageView(this@PostcardsActivity).apply {
+                val image = ImageView(this@PostcardsActivity).apply {
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(130)
                     )
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     setBackgroundColor(getColor(R.color.bg_input))
                 }
-                label = TextView(this@PostcardsActivity).apply {
+                val label = TextView(this@PostcardsActivity).apply {
                     textSize = 12f
                     setTextColor(getColor(R.color.text_primary))
                     gravity = Gravity.CENTER
-                    setPadding(0, dp(4), 0, 0)
+                    setPadding(0, dp(4), 0, dp(4))
                 }
+                // Bottom row: Collected (bottom-left) · ☆ favorite · Fly there
+                val bottomRow = LinearLayout(this@PostcardsActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val collectedBtn = Button(this@PostcardsActivity).apply {
+                    textSize = 11f
+                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1.2f)
+                    styleButton(this)
+                }
+                val starBtn = Button(this@PostcardsActivity).apply {
+                    textSize = 16f
+                    layoutParams = LinearLayout.LayoutParams(dp(42), dp(38)).apply {
+                        marginStart = dp(4)
+                    }
+                    styleButton(this)
+                }
+                val flyBtn = Button(this@PostcardsActivity).apply {
+                    textSize = 11f
+                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                        marginStart = dp(4)
+                    }
+                    styleButton(this, primary = true)
+                }
+                bottomRow.addView(collectedBtn)
+                bottomRow.addView(starBtn)
+                bottomRow.addView(flyBtn)
                 cell.addView(image)
                 cell.addView(label)
+                cell.addView(bottomRow)
+                holder = CellHolder(image, label, collectedBtn, starBtn, flyBtn)
+                cell.tag = holder
             }
-            val mark = when {
-                card.id in wrong -> "⚠ "
-                card.id in collected -> "✓ "
-                else -> ""
+            val mark = if (card.id in wrong) "⚠ " else ""
+            holder.label.text =
+                "$mark${card.topic} · ${card.spot}\n${card.coord ?: t("unknownCoord")}"
+            holder.collectedBtn.text =
+                (if (card.id in collected) "✓ " else "") + t("collected")
+            holder.collectedBtn.setOnClickListener { toggleCollected(card) }
+            val fav = isFavorite(card)
+            holder.starBtn.text = if (fav) "★" else "☆"
+            holder.starBtn.setTextColor(
+                if (fav) Color.parseColor("#FACC15") else getColor(R.color.text_primary)
+            )
+            holder.starBtn.contentDescription = "Favorite"
+            holder.starBtn.setOnClickListener { toggleFavorite(card) }
+            val lat = card.latitude; val lng = card.longitude
+            val hasCoord = lat != null && lng != null &&
+                MockLocationState.isValidCoordinate(lat, lng)
+            holder.flyBtn.text = t("fly")
+            holder.flyBtn.isEnabled = hasCoord
+            holder.flyBtn.alpha = if (hasCoord) 1f else 0.4f
+            holder.flyBtn.setOnClickListener {
+                if (hasCoord) flyThere(card, lat!!, lng!!)
             }
-            label.text = "$mark${card.topic} · ${card.spot}\n${card.coord ?: "❓ unknown"}"
-            loadImage(card, image)
+            loadImage(card, holder.image)
             return cell
         }
     }

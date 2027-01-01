@@ -34,6 +34,17 @@
             android:text="Postcards"
             android:textAllCaps="false"
             android:textColor="@color/text_primary" />
+
+        <Button
+            android:id="@+id/settingsTabBtn"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_button_secondary"
+            android:text="Settings"
+            android:textAllCaps="false"
+            android:textColor="@color/text_primary" />
     </LinearLayout>
 
     <!-- Status Card -->

@@ -239,6 +239,25 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.postcardsTabBtn).setOnClickListener {
             startActivity(Intent(this, PostcardsActivity::class.java))
         }
+        findViewById<Button>(R.id.settingsTabBtn).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        // Tab labels follow the app language chosen in Settings
+        val lang = try {
+            val st = getSharedPreferences("henrypc_sync", MODE_PRIVATE)
+                .getString("settings", null)
+            if (st == null) "en" else org.json.JSONObject(st).optString("lang", "en")
+        } catch (_: Exception) {
+            "en"
+        }
+        val tabLabels = when (lang) {
+            "zh" -> Triple("地圖", "明信片", "設定")
+            "ja" -> Triple("マップ", "ポストカード", "設定")
+            else -> Triple("Map", "Postcards", "Settings")
+        }
+        findViewById<Button>(R.id.mapTabBtn).text = tabLabels.first
+        findViewById<Button>(R.id.postcardsTabBtn).text = tabLabels.second
+        findViewById<Button>(R.id.settingsTabBtn).text = tabLabels.third
         devOptionsBtn.setOnClickListener { openDeveloperOptions() }
         errorDevOptionsBtn.setOnClickListener { openDeveloperOptions() }
     }

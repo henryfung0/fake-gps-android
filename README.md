@@ -22,9 +22,8 @@ Releases are built automatically by CI when a `v*` tag is pushed.
 - ▶️ **One-tap start/stop** — foreground service keeps mock location active while the app is minimized, with a Stop action in the notification
 - 📍 **GPS jitter** — optional ±2 m random drift for apps that expect moving location samples
 - 💾 **Remembers state** — restores the last location, jitter setting, and favorites
-- 📮 **Postcards tab** — browse Pikmin postcards synced live from [henrypc.vercel.app](https://henrypc.vercel.app) (`/meta.json`, `/data/data<N>.json`, `/api/cards`); filter by category/spot, search, tap a card to set its coordinate as the mock GPS location
+- 📮 **Postcards tab** — browse Pikmin postcards synced live from [henrypc.vercel.app](https://henrypc.vercel.app) (`/meta.json`, `/data/data<N>.json`, `/api/cards`) in the Map page's dark theme; ☰ top-left menu (scrolling) has the website settings — Category / Source / Spot / Timezone / Order / Columns / Hide; each card has **Collected** (bottom-left), a **☆ star** to favorite, and **✈ Fly there**, which jumps back to the Map with the coordinate filled in, ready for you to press Start mocking
 - 🔐 **Google sync** — sign in with the same Google account as the website (browser login via `/api/auth?action=login&return=app`, returns through the `henrypc://auth` deep link); Collected/Reported marks and settings (sort, columns, hide toggles, category/spot exclusions) sync both ways through `/api/state` with a Bearer session token, and are kept locally when offline
-- 🔄 **In-app update check** — on launch the app checks the latest GitHub release; if a newer APK exists it asks to download and install it (download progress + Android installer prompt)
 - 📴 **Offline fallback** — if map tiles/scripts can't load, the picker falls back to manual coordinates and favorites
 
 ## Requirements
@@ -72,16 +71,14 @@ app/src/main/
 ├── java/com/example/fakegps/
 │   ├── MainActivity.kt              # UI, search, favorites, map bridge
 │   ├── PostcardsActivity.kt         # Postcards tab: henrypc sync, filters, tap-to-set mock GPS
-│   ├── MockLocationService.kt       # Foreground service pushing mock locations (GPS + network + fused, FLP mock mode)
-│   ├── MockLocationState.kt         # Shared state + SharedPreferences persistence
-│   └── UpdateManager.kt             # GitHub release check, APK download, installer launch
+│   ├── MockLocationService.kt       # Foreground service pushing mock locations (GPS + network)
+│   └── MockLocationState.kt         # Shared state + SharedPreferences persistence
 └── res/                             # Layout, drawables, strings, theme
 ```
 
 ## How It Works
 
-- The service registers test providers for `gps` and `network` — plus the platform `fused` provider on Android 12+ — via `LocationManager.addTestProvider`, then pushes a fresh `Location` once per second with `setTestProviderLocation`.
-- To stop Google Play Services' Fused Location Provider from reporting real fixes alongside the mock, the service also enables FLP mock mode (`setMockMode(true)`), calls `setMockLocation` on every tick, and clears mock mode when stopped.
+- The service registers test providers for `gps` and `network` via `LocationManager.addTestProvider`, then pushes a fresh `Location` once per second with `setTestProviderLocation`.
 - Latitude/longitude are validated and clamped; with jitter enabled, each tick applies up to ±2 m of random offset.
 - The map is rendered by Leaflet from a CDN over OpenStreetMap tiles and communicates with the app through a `JavascriptInterface` bridge.
 
