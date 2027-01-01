@@ -123,23 +123,50 @@ class PostcardsActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    // Match the Map page theme (colors.xml / bg_* drawables)
+    private fun styleButton(b: Button, primary: Boolean = false): Button = b.apply {
+        setBackgroundResource(if (primary) R.drawable.bg_button_start else R.drawable.bg_button_secondary)
+        setTextColor(if (primary) Color.WHITE else getColor(R.color.text_primary))
+        isAllCaps = false
+        minHeight = 0
+    }
+
+    private fun darkSpinnerAdapter(items: List<String>): ArrayAdapter<String> =
+        object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                return (super.getView(position, convertView, parent) as TextView).apply {
+                    setTextColor(getColor(R.color.text_primary)); textSize = 13f
+                    setPadding(dp(10), 0, dp(10), 0)
+                }
+            }
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                return (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                    setTextColor(getColor(R.color.text_primary))
+                    setBackgroundColor(getColor(R.color.bg_card))
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                }
+            }
+        }
+
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            setBackgroundColor(Color.parseColor("#F5F5F5"))
+            setBackgroundColor(getColor(R.color.bg_screen))
         }
 
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val mapTab = Button(this).apply {
             text = "Map"
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+            styleButton(this)
             setOnClickListener { finish() }
         }
         val postcardsTab = Button(this).apply {
             text = "Postcards"
             isEnabled = false
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) }
+            styleButton(this)
         }
         tabs.addView(mapTab)
         tabs.addView(postcardsTab)
@@ -204,6 +231,7 @@ class PostcardsActivity : Activity() {
         statusText = TextView(this).apply {
             text = "Loading postcards from henrypc.vercel.app…"
             textSize = 13f
+            setTextColor(getColor(R.color.text_secondary))
             setPadding(0, dp(8), 0, dp(4))
         }
         root.addView(statusText)
@@ -212,6 +240,11 @@ class PostcardsActivity : Activity() {
             hint = "Search category / source / coordinate"
             setSingleLine(true)
             textSize = 14f
+            setBackgroundResource(R.drawable.bg_input)
+            setTextColor(getColor(R.color.text_primary))
+            setHintTextColor(getColor(R.color.text_secondary))
+            setPadding(dp(12), 0, dp(12), 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))
         }
         root.addView(searchInput)
 
@@ -226,13 +259,12 @@ class PostcardsActivity : Activity() {
         filterRow.addView(spotSpinner)
         root.addView(filterRow)
 
-        spotSpinner.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item,
+        categorySpinner.setBackgroundResource(R.drawable.bg_input)
+        spotSpinner.setBackgroundResource(R.drawable.bg_input)
+        spotSpinner.adapter = darkSpinnerAdapter(
             listOf("All spots", "mushroom", "flower", "hidden", "unknown")
         )
-        categorySpinner.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item, listOf("All categories")
-        )
+        categorySpinner.adapter = darkSpinnerAdapter(listOf("All categories"))
 
         grid = GridView(this).apply {
             numColumns = cols
@@ -253,6 +285,17 @@ class PostcardsActivity : Activity() {
             }
         }
         root.addView(loadMoreBtn)
+
+        listOf(authBtn, hideCollectedBtn, hideErrorBtn, hideUnknownBtn, sortBtn, colsBtn, loadMoreBtn)
+            .forEach { styleButton(it) }
+        // spacing like Map page
+        listOf(authBtn, toggleRow, sortRow, searchInput, filterRow, loadMoreBtn).forEach {
+            (it.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(8)
+        }
+        listOf(hideErrorBtn, hideUnknownBtn, colsBtn).forEach {
+            (it.layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(8)
+        }
+        (spotSpinner.layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(8)
 
         setContentView(root)
 
@@ -619,8 +662,7 @@ class PostcardsActivity : Activity() {
                 runOnUiThread {
                     allCards = cards
                     topics = cards.map { it.topic }.distinct().sorted()
-                    categorySpinner.adapter = ArrayAdapter(
-                        this, android.R.layout.simple_spinner_dropdown_item,
+                    categorySpinner.adapter = darkSpinnerAdapter(
                         listOf("All categories") + topics
                     )
                     filtersReady = true
@@ -670,63 +712,127 @@ class PostcardsActivity : Activity() {
     private fun showCardDialog(card: Postcard) {
         val lat = card.latitude
         val lng = card.longitude
+        val hasCoord = lat != null && lng != null &&
+            MockLocationState.isValidCoordinate(lat, lng)
         val message = buildString {
             append(card.topic).append(" · ").append(card.spot)
             if (card.source.isNotEmpty()) append(" · ").append(card.source)
             append("\n").append(card.coord ?: "Unknown coordinate")
         }
-        val options = mutableListOf<String>()
-        val actions = mutableListOf<() -> Unit>()
-        if (lat != null && lng != null && MockLocationState.isValidCoordinate(lat, lng)) {
-            options.add("Set mock GPS")
-            actions.add { setMockGps(card, lat, lng) }
+        val view = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            setBackgroundColor(getColor(R.color.bg_card))
         }
-        options.add(if (card.id in collected) "✓ Collected (tap to undo)" else "Mark collected")
-        actions.add {
-            if (card.id in collected) collected.remove(card.id) else collected.add(card.id)
-            persistLocal()
-            schedulePush()
-            applyFilters()
+        view.addView(TextView(this).apply {
+            text = message; textSize = 14f
+            setTextColor(getColor(R.color.text_primary))
+        })
+        val dialogRef = arrayOfNulls<AlertDialog>(1)
+        fun favName() = "${card.topic} postcard ${card.coord ?: ""}".trim()
+        fun isFav() = hasCoord && MockLocationState.loadFavorites(this).any {
+            kotlin.math.abs(it.latitude - lat!!) < 1e-9 &&
+                kotlin.math.abs(it.longitude - lng!!) < 1e-9
         }
-        options.add(if (card.id in wrong) "⚠ Reported (tap to undo)" else "Report error")
-        actions.add {
-            if (card.id in wrong) wrong.remove(card.id) else wrong.add(card.id)
-            persistLocal()
-            schedulePush()
-            applyFilters()
+        val mainRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(14) }
         }
-        if (card.sourceUrl.isNotEmpty()) {
-            options.add("Open source")
-            actions.add {
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(card.sourceUrl)))
-                } catch (_: Exception) {
-                    Toast.makeText(this, "Cannot open source", Toast.LENGTH_SHORT).show()
+        val favBtn = Button(this).apply {
+            text = if (isFav()) "★ Favorited" else "☆ Add to favorite"
+            isEnabled = hasCoord && !isFav()
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+            styleButton(this)
+            setOnClickListener {
+                if (!hasCoord) return@setOnClickListener
+                val favs = MockLocationState.loadFavorites(this@PostcardsActivity)
+                if (favs.none {
+                        kotlin.math.abs(it.latitude - lat!!) < 1e-9 &&
+                            kotlin.math.abs(it.longitude - lng!!) < 1e-9
+                    }) {
+                    favs.add(FavoritePlace(favName(), lat, lng))
+                    MockLocationState.saveFavorites(this@PostcardsActivity, favs)
                 }
+                text = "★ Favorited"; isEnabled = false
+                Toast.makeText(
+                    this@PostcardsActivity, "Added to favorites", Toast.LENGTH_SHORT
+                ).show()
             }
         }
-        AlertDialog.Builder(this)
+        val flyBtn = Button(this).apply {
+            text = "✈ Fly there"
+            isEnabled = hasCoord
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                marginStart = dp(8)
+            }
+            styleButton(this, primary = true)
+            setOnClickListener {
+                if (hasCoord) flyThere(card, lat!!, lng!!)
+            }
+        }
+        mainRow.addView(favBtn); mainRow.addView(flyBtn)
+        view.addView(mainRow)
+        if (!hasCoord) view.addView(TextView(this).apply {
+            text = "No coordinate — cannot favorite or fly there."
+            textSize = 12f; setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(8), 0, 0)
+        })
+        // Secondary actions (kept from before): collected / report / source
+        val subRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        fun subBtn(label: String, action: () -> Unit) = Button(this).apply {
+            text = label; textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
+            styleButton(this)
+            setOnClickListener { action() }
+        }
+        subRow.addView(subBtn(
+            if (card.id in collected) "✓ Collected" else "Mark collected"
+        ) {
+            if (card.id in collected) collected.remove(card.id) else collected.add(card.id)
+            persistLocal(); schedulePush(); applyFilters(); dialogRef[0]?.dismiss()
+        })
+        subRow.addView(subBtn(
+            if (card.id in wrong) "⚠ Reported" else "Report error"
+        ) {
+            if (card.id in wrong) wrong.remove(card.id) else wrong.add(card.id)
+            persistLocal(); schedulePush(); applyFilters(); dialogRef[0]?.dismiss()
+        }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
+        })
+        if (card.sourceUrl.isNotEmpty()) subRow.addView(subBtn("Open source") {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(card.sourceUrl)))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Cannot open source", Toast.LENGTH_SHORT).show()
+            }
+        }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
+        })
+        view.addView(subRow)
+        dialogRef[0] = AlertDialog.Builder(this)
             .setTitle("Postcard")
-            .setMessage(message)
-            .setItems(options.toTypedArray()) { _, which -> actions[which]() }
+            .setView(view)
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    private fun setMockGps(card: Postcard, lat: Double, lng: Double) {
+    /** Jump back to Map with the coordinate filled in, ready for Start mocking.
+     *  Does NOT start/update mocking — the user presses Start on the Map page. */
+    private fun flyThere(card: Postcard, lat: Double, lng: Double) {
         MockLocationState.saveLastLocation(this, lat, lng)
-        val jitter = MockLocationState.loadJitterEnabled(this)
-        if (MockLocationState.status.isRunning) {
-            MockLocationService.updateLocation(this, lat, lng, jitter)
-        } else {
-            MockLocationState.update { it.copy(errorMessage = null) }
-            MockLocationService.start(this, lat, lng, jitter)
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_FLY_LAT, lat)
+            putExtra(MainActivity.EXTRA_FLY_LNG, lng)
         }
-        Toast.makeText(
-            this,
-            "Mock GPS set: ${card.coord}",
-            Toast.LENGTH_LONG
-        ).show()
+        startActivity(intent)
         finish()
     }
 
@@ -813,7 +919,7 @@ class PostcardsActivity : Activity() {
             } else {
                 cell = LinearLayout(this@PostcardsActivity).apply {
                     orientation = LinearLayout.VERTICAL
-                    setBackgroundColor(Color.WHITE)
+                    setBackgroundResource(R.drawable.bg_card)
                     setPadding(dp(6), dp(6), dp(6), dp(6))
                 }
                 image = ImageView(this@PostcardsActivity).apply {
@@ -821,10 +927,11 @@ class PostcardsActivity : Activity() {
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(130)
                     )
                     scaleType = ImageView.ScaleType.CENTER_CROP
-                    setBackgroundColor(Color.parseColor("#EEEEEE"))
+                    setBackgroundColor(getColor(R.color.bg_input))
                 }
                 label = TextView(this@PostcardsActivity).apply {
                     textSize = 12f
+                    setTextColor(getColor(R.color.text_primary))
                     gravity = Gravity.CENTER
                     setPadding(0, dp(4), 0, 0)
                 }

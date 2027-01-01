@@ -41,6 +41,8 @@ class MainActivity : Activity() {
         private const val SEARCH_TIMEOUT_MS = 8000
         @Volatile
         private var updateCheckStarted: Boolean = false
+        const val EXTRA_FLY_LAT = "fly_lat"
+        const val EXTRA_FLY_LNG = "fly_lng"
     }
 
     private lateinit var statusDot: View
@@ -79,8 +81,36 @@ class MainActivity : Activity() {
         setupWebView()
         setupListeners()
         renderFavorites()
+        handleFlyIntent(intent)
         requestNeededPermissions()
         maybeCheckForUpdates(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleFlyIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Favorites may have been added from the Postcards tab
+        favorites = MockLocationState.loadFavorites(this)
+        renderFavorites()
+    }
+
+    /** Postcard "Fly there": fill coordinate + move map, ready for the user
+     *  to press Start mocking. Never starts/updates mocking by itself. */
+    private fun handleFlyIntent(intent: Intent?) {
+        if (intent == null || !intent.hasExtra(EXTRA_FLY_LAT)) return
+        val lat = intent.getDoubleExtra(EXTRA_FLY_LAT, Double.NaN)
+        val lng = intent.getDoubleExtra(EXTRA_FLY_LNG, Double.NaN)
+        intent.removeExtra(EXTRA_FLY_LAT); intent.removeExtra(EXTRA_FLY_LNG)
+        if (!MockLocationState.isValidCoordinate(lat, lng)) return
+        selectLocation(lat, lng, moveMap = true, zoom = 15, updateRunning = false)
+        Toast.makeText(
+            this, "Coordinate ready — press Start mocking", Toast.LENGTH_LONG
+        ).show()
     }
 
     override fun onStart() {
@@ -224,7 +254,8 @@ class MainActivity : Activity() {
         lat: Double,
         lng: Double,
         moveMap: Boolean,
-        zoom: Int = 0
+        zoom: Int = 0,
+        updateRunning: Boolean = true
     ) {
         if (!MockLocationState.isValidCoordinate(lat, lng)) return
         selectedLat = lat
@@ -240,7 +271,7 @@ class MainActivity : Activity() {
             mapWebView.evaluateJavascript(js, null)
         }
 
-        if (MockLocationState.status.isRunning) {
+        if (updateRunning && MockLocationState.status.isRunning) {
             MockLocationService.updateLocation(this, lat, lng, jitterCheck.isChecked)
         }
     }
