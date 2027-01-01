@@ -752,7 +752,7 @@ class PostcardsActivity : Activity() {
                         kotlin.math.abs(it.latitude - lat!!) < 1e-9 &&
                             kotlin.math.abs(it.longitude - lng!!) < 1e-9
                     }) {
-                    favs.add(FavoritePlace(favName(), lat, lng))
+                    favs.add(FavoritePlace(favName(), lat!!, lng!!))
                     MockLocationState.saveFavorites(this@PostcardsActivity, favs)
                 }
                 text = "★ Favorited"; isEnabled = false
