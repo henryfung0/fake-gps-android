@@ -92,13 +92,6 @@ class MainActivity : Activity() {
         handleFlyIntent(intent)
     }
 
-    override fun onResume() {
-        super.onResume()
-        // Favorites may have been added from the Postcards tab
-        favorites = MockLocationState.loadFavorites(this)
-        renderFavorites()
-    }
-
     /** Postcard "Fly there": fill coordinate + move map, ready for the user
      *  to press Start mocking. Never starts/updates mocking by itself. */
     private fun handleFlyIntent(intent: Intent?) {
@@ -540,6 +533,9 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Favorites may have been added from the Postcards tab
+        favorites = MockLocationState.loadFavorites(this)
+        renderFavorites()
         val pending = pendingInstallApk ?: return
         pendingInstallApk = null
         if (UpdateManager.canInstallPackages(this)) {
