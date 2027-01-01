@@ -36,4 +36,5 @@ Thumbs.db
 
 # Tooling
 .codegraph
+.omo/
 .sisyphus/
