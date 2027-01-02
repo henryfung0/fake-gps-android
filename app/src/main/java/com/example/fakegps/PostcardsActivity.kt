@@ -1429,69 +1429,17 @@ class PostcardsActivity : Activity() {
         }
     }
 
-    private fun imageUrl(card: Postcard): String? {
-        val img = card.img
-        if (!img.isNullOrEmpty()) {
-            return if (img.startsWith("http")) img else BASE + img
-        }
-        if (card.sheet >= 0) return "$BASE/sheet${card.sheet}.webp"
-        return null
-    }
-
     private fun loadImage(card: Postcard, imageView: ImageView) {
-        val url = imageUrl(card) ?: return
-        val cacheKey = url + "|" + card.sx + "," + card.sy
+        val cacheKey = PostcardImages.cacheKey(card) ?: return
         imageView.tag = cacheKey
-        bitmapCache[cacheKey]?.let {
+        PostcardImages.cached(card)?.let {
             imageView.setImageBitmap(it)
             return
         }
         imageView.setImageBitmap(null)
-        imageExecutor.execute {
-            val bitmap = fetchBitmap(url, card) ?: return@execute
-            if (bitmapCache.size > 400) bitmapCache.clear()
-            bitmapCache[cacheKey] = bitmap
-            runOnUiThread {
-                if (imageView.tag == cacheKey) imageView.setImageBitmap(bitmap)
-            }
+        PostcardImages.load(card) { bitmap ->
+            if (imageView.tag == cacheKey) imageView.setImageBitmap(bitmap)
         }
-    }
-
-    private fun fetchBitmap(url: String, card: Postcard): Bitmap? {
-        val urls = mutableListOf(url)
-        if (card.img.isNullOrEmpty() && card.sheet >= 0) {
-            urls.add("$BASE/sheets/sheet${card.sheet}.webp")
-        }
-        for (candidate in urls) {
-            try {
-                val conn = URL(candidate).openConnection() as HttpURLConnection
-                conn.connectTimeout = 15000
-                conn.readTimeout = 30000
-                conn.setRequestProperty("User-Agent", "FakeGPSAndroid/1.0")
-                try {
-                    if (conn.responseCode != HttpURLConnection.HTTP_OK) continue
-                    val full = conn.inputStream.use { BitmapFactory.decodeStream(it) }
-                        ?: continue
-                    return if (card.img.isNullOrEmpty() && card.sheet >= 0) {
-                        val w = full.width / 2
-                        val h = full.height / 2
-                        Bitmap.createBitmap(
-                            full,
-                            card.sx.coerceIn(0, 1) * w,
-                            card.sy.coerceIn(0, 1) * h,
-                            w, h
-                        )
-                    } else {
-                        full
-                    }
-                } finally {
-                    conn.disconnect()
-                }
-            } catch (_: Exception) {
-                // try next candidate URL
-            }
-        }
-        return null
     }
 
     private fun notifyGridChanged() {

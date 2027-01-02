@@ -142,6 +142,7 @@ class FavoritesActivity : Activity() {
                 marginStart = px(6)
             }
         }
+        row.addView(thumbnail(card))
         row.addView(info)
         row.addView(edit)
         row.addView(remove)
@@ -153,6 +154,51 @@ class FavoritesActivity : Activity() {
         edit.setOnClickListener { editFavoriteName(fav) }
         remove.setOnClickListener { confirmRemoveFavorite(fav) }
         return row
+    }
+
+    private fun thumbnail(card: Postcard?): FrameLayout {
+        val box = FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.bg_thumb)
+            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply {
+                marginEnd = px(10)
+            }
+        }
+        val placeholder = ImageView(this).apply {
+            setImageResource(R.drawable.ic_pin)
+            setColorFilter(getColor(R.color.text_secondary))
+            layoutParams = FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER)
+        }
+        box.addView(placeholder)
+        if (card != null && PostcardImages.url(card) != null) {
+            val key = PostcardImages.cacheKey(card)
+            val image = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                visibility = View.GONE
+                tag = key
+            }
+            box.addView(image)
+            val cached = PostcardImages.cached(card)
+            if (cached != null) {
+                image.setImageBitmap(cached)
+                image.visibility = View.VISIBLE
+                placeholder.visibility = View.GONE
+            } else {
+                PostcardImages.load(card) { bitmap ->
+                    if (isFinishing || isDestroyed) return@load
+                    if (image.tag == key) {
+                        image.setImageBitmap(bitmap)
+                        image.visibility = View.VISIBLE
+                        placeholder.visibility = View.GONE
+                    }
+                }
+            }
+        }
+        return box
     }
 
     private fun findCard(fav: FavoritePlace): Postcard? {
