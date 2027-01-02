@@ -470,12 +470,12 @@ class MainActivity : Activity() {
     }
 
     private fun disableJoystickOverlay() {
-        if (MockLocationState.status.isRunning) {
-            val intent = Intent(this, MockLocationService::class.java).apply {
-                action = MockLocationService.ACTION_HIDE_OVERLAY
-            }
-            startService(intent)
+        // Always send hide: status.isRunning can be stale, and the
+        // service hides + stops itself if it was not mocking.
+        val intent = Intent(this, MockLocationService::class.java).apply {
+            action = MockLocationService.ACTION_HIDE_OVERLAY
         }
+        startService(intent)
     }
 
     private fun saveJoystickPreference(enabled: Boolean) {
@@ -975,6 +975,7 @@ class MainActivity : Activity() {
 
     /** Floating blue joystick needs "draw over other apps"; mocking works without it. */
     private fun maybePromptOverlayPermission() {
+        if (!loadJoystickPreference()) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         if (Settings.canDrawOverlays(this)) return
         AlertDialog.Builder(this)
