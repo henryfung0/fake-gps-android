@@ -224,6 +224,23 @@ class FavoritesActivity : Activity() {
     }
 
 
+    /** Old Map favorites were saved with the coordinate as the name;
+     *  replace it with the postcard name when we can find the card. */
+    private fun migrateLegacyFavoriteNames(favorites: MutableList<FavoritePlace>) {
+        var changed = false
+        for (i in favorites.indices) {
+            val fav = favorites[i]
+            val card = findCard(fav) ?: continue
+            if (card.name.isNotEmpty() && fav.name != card.name &&
+                fav.name.replace(" ", "").matches(Regex("-?\\d+\\.\\d+,-?\\d+\\.\\d+"))
+            ) {
+                favorites[i] = fav.copy(name = card.name, cardId = fav.cardId ?: card.id)
+                changed = true
+            }
+        }
+        if (changed) MockLocationState.saveFavorites(this, favorites)
+    }
+
     private fun renderFavorites() {
         val container = findViewById<LinearLayout>(R.id.favoritesList)
         container.removeAllViews()
