@@ -228,7 +228,11 @@ class JoystickOverlay(
         expanded = true
         clampToScreen(dp(effectivePanelWidthDp()))
         frame.removeAllViews()
-        frame.addView(buildPanel())
+        // Real panel is exactly the chosen width, same as the Settings
+        // preview (it was wrap-content, so a smaller panel size did not
+        // always shrink the real panel).
+        frame.addView(buildPanel(), FrameLayout.LayoutParams(
+            dp(effectivePanelWidthDp()), FrameLayout.LayoutParams.WRAP_CONTENT))
     }
 
     private fun clampToScreen(panelWidth: Int) {

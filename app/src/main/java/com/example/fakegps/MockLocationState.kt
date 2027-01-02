@@ -395,24 +395,26 @@ object MockLocationState {
             .edit().putInt("joystick_icon_size_dp", sizeDp.coerceIn(40, 96)).apply()
     }
 
-    /** Joystick panel width in dp (Settings -> Joystick +/-). */
+    /** Joystick panel width in dp (Settings -> Joystick +/-).
+     *  Minimum lowered 200 -> 120 so the panel can go much smaller;
+     *  shrink the pad too, the panel still grows to fit the pad. */
     fun loadJoystickPanelSizeDp(context: Context): Int =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getInt("joystick_panel_size_dp", 250).coerceIn(200, 340)
+            .getInt("joystick_panel_size_dp", 250).coerceIn(120, 340)
 
     fun saveJoystickPanelSizeDp(context: Context, sizeDp: Int) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putInt("joystick_panel_size_dp", sizeDp.coerceIn(200, 340)).apply()
+            .edit().putInt("joystick_panel_size_dp", sizeDp.coerceIn(120, 340)).apply()
     }
 
     /** Joystick pad diameter in dp, independent of panel width. */
     fun loadJoystickPadSizeDp(context: Context): Int =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getInt("joystick_pad_size_dp", 190).coerceIn(100, 300)
+            .getInt("joystick_pad_size_dp", 190).coerceIn(70, 300)
 
     fun saveJoystickPadSizeDp(context: Context, sizeDp: Int) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putInt("joystick_pad_size_dp", sizeDp.coerceIn(100, 300)).apply()
+            .edit().putInt("joystick_pad_size_dp", sizeDp.coerceIn(70, 300)).apply()
     }
 
     /** Height of buttons on the joystick panel, in dp. */
