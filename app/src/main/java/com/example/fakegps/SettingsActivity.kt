@@ -336,11 +336,16 @@ class SettingsActivity : Activity() {
             ).apply { topMargin = dp(10) }
         }
         langButtons.clear()
-        for ((code, label) in listOf("en" to "EN", "zh" to "中文", "ja" to "日本語")) {
+        for ((code, label) in listOf(
+            Loc.SYSTEM to getString(R.string.settings_language_follow_device),
+            "en" to "EN", "zh" to "中文", "ja" to "日本語"
+        )) {
             val b = Button(this).apply {
                 text = label
+                textSize = 13f
+                setPadding(dp(4), 0, dp(4), 0)
                 layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-                    if (code != "en") marginStart = dp(8)
+                    if (code != Loc.SYSTEM) marginStart = dp(8)
                 }
                 styleButton(this)
                 setOnClickListener { setLanguage(code) }
@@ -1779,8 +1784,8 @@ class SettingsActivity : Activity() {
     // ============ REFRESH & HELPERS ============
 
     private fun refresh() {
-        // General
-        val lang = currentLang()
+        // General: highlight the picked choice (incl. Follow device)
+        val lang = Loc.selectedLang(this)
         for ((code, b) in langButtons) styleButton(b, primary = code == lang)
 
         // Map
@@ -1870,14 +1875,8 @@ class SettingsActivity : Activity() {
 
     // ============ ACTIONS ============
 
-    private fun currentLang(): String {
-        return try {
-            val st = prefs.getString("settings", null)
-            if (st == null) "en" else JSONObject(st).optString("lang", "en").ifEmpty { "en" }
-        } catch (_: Exception) {
-            "en"
-        }
-    }
+    /** Effective language shown (Follow device resolves to en/zh/ja). */
+    private fun currentLang(): String = Loc.currentLang(this)
 
     private fun styleButton(b: Button, primary: Boolean = false): Button = b.apply {
         setBackgroundResource(
@@ -1889,10 +1888,13 @@ class SettingsActivity : Activity() {
     }
 
     private fun setLanguage(code: String) {
+        // Follow-device is per-device (local pref); synced settings.lang
+        // keeps the effective en/zh/ja so website sync can't undo it.
+        Loc.setFollowDevice(this, code == Loc.SYSTEM)
         try {
             val st = prefs.getString("settings", null)
             val obj = if (st == null) JSONObject() else JSONObject(st)
-            obj.put("lang", code)
+            obj.put("lang", if (code == Loc.SYSTEM) Loc.deviceLang() else code)
             prefs.edit().putString("settings", obj.toString()).apply()
         } catch (e: Exception) {
             AppLog.warn("Failed to save language setting", e, tag = TAG)

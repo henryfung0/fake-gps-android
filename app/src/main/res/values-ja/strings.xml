@@ -148,6 +148,7 @@
 
     <!-- Settings screen -->
     <string name="settings_language">🌐 言語</string>
+    <string name="settings_language_follow_device">📱 端末に合わせる</string>
     <string name="settings_google">Google アカウント</string>
     <string name="action_sign_in_google">Googleでログイン</string>
     <string name="settings_hint">ログインで収集済みポストカードと設定を同期</string>

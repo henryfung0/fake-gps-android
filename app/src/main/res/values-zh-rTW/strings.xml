@@ -142,6 +142,7 @@
 
     <!-- Settings screen -->
     <string name="settings_language">🌐 語言</string>
+    <string name="settings_language_follow_device">📱 跟隨裝置</string>
     <string name="settings_google">Google 帳戶</string>
     <string name="action_sign_in_google">使用 Google 登入</string>
     <string name="settings_hint">登入同步已收集明信片和設定</string>

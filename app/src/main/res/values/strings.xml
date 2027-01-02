@@ -204,6 +204,7 @@
 
     <!-- Settings screen -->
     <string name="settings_language">🌐 Language</string>
+    <string name="settings_language_follow_device">📱 Follow device</string>
     <string name="settings_google">Google account</string>
     <string name="action_sign_in_google">Sign in with Google</string>
     <string name="settings_hint">Sign in to sync Collected postcard + settings</string>

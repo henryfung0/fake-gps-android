@@ -2,26 +2,67 @@ package com.example.fakegps
 
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import org.json.JSONObject
 import java.util.Locale
 
 /**
- * App language chosen in the Settings tab. Stored inside the synced
- * "settings" JSON (henrypc_sync prefs) and applied to every screen and
- * service through [wrap] so all string resources follow it.
+ * App language chosen in Settings -> General: follow the device
+ * language (default), or fixed EN / 中文 / 日本語.
+ *
+ * "Follow device" is a per-device choice, so it is stored in a local
+ * pref outside the synced settings JSON (the website only knows
+ * en/zh/ja and would otherwise overwrite it on sync). The synced
+ * settings.lang keeps the effective language.
  */
 object Loc {
-    const val DEFAULT = "en"
+    const val SYSTEM = "system"
+    const val DEFAULT = SYSTEM
     private const val PREFS = "henrypc_sync"
+    private const val KEY_FOLLOW_DEVICE = "lang_follow_device"
 
-    fun currentLang(context: Context): String {
+    /** What the user picked: "system", "en", "zh" or "ja". */
+    fun selectedLang(context: Context): String {
         return try {
-            val st = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString("settings", null)
-            if (st == null) DEFAULT else JSONObject(st).optString("lang", DEFAULT).ifEmpty { DEFAULT }
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (prefs.getBoolean(KEY_FOLLOW_DEVICE, false)) return SYSTEM
+            val st = prefs.getString("settings", null)
+            val stored = if (st == null) null
+            else JSONObject(st).optString("lang", "").ifEmpty { null }
+            when {
+                stored in setOf("en", "zh", "ja") -> stored!!
+                // Nothing chosen yet: follow the device language.
+                !prefs.contains(KEY_FOLLOW_DEVICE) -> SYSTEM
+                else -> "en"
+            }
         } catch (_: Exception) {
-            DEFAULT
+            SYSTEM
         }
+    }
+
+    /** Device language mapped to a supported app language. */
+    fun deviceLang(): String {
+        val locale = try {
+            Resources.getSystem().configuration.locales[0]
+        } catch (_: Exception) {
+            Locale.getDefault()
+        }
+        return when (locale.language) {
+            "zh" -> "zh"
+            "ja" -> "ja"
+            else -> "en"
+        }
+    }
+
+    /** Effective language actually shown: "en", "zh" or "ja". */
+    fun currentLang(context: Context): String {
+        val selected = selectedLang(context)
+        return if (selected == SYSTEM) deviceLang() else selected
+    }
+
+    fun setFollowDevice(context: Context, follow: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_FOLLOW_DEVICE, follow).apply()
     }
 
     fun localeFor(lang: String): Locale = when (lang) {

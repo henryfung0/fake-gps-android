@@ -1196,7 +1196,7 @@ class PostcardsActivity : Activity() {
     }
 
     private fun applySettingsJson(st: JSONObject, updateUi: Boolean) {
-        lang = st.optString("lang", lang).ifEmpty { "en" }
+        lang = st.optString("lang", lang).ifEmpty { Loc.deviceLang() }
         sortOrder = if (st.optString("sort") == "oldest") "oldest" else "newest"
         cols = st.optInt("cols", cols).coerceIn(1, 4)
         hideCollected = st.optBoolean("hideCollected", hideCollected)
