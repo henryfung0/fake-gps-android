@@ -58,24 +58,36 @@ class JoystickOverlay(
         fun canShow(context: Context): Boolean =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
 
-        /** Settings -> Joystick preview: the collapsed floating icon
-         *  plus the expanded panel, built by the exact same code as
-         *  the real overlay (icon choice + show/hide toggles apply),
-         *  with every control disabled so taps can't move anything. */
-        fun buildPreview(context: Context): LinearLayout {
-            val overlay = JoystickOverlay(context, object : Callbacks {
-                override fun onJoystick(x: Double, y: Double, speedMps: Double) {}
-                override fun onTeleport(favorite: FavoritePlace) {}
-                override fun onStop() {}
-                override fun onOpenApp() {}
-            })
+        private fun previewOverlay(context: Context) = JoystickOverlay(context, object : Callbacks {
+            override fun onJoystick(x: Double, y: Double, speedMps: Double) {}
+            override fun onTeleport(favorite: FavoritePlace) {}
+            override fun onStop() {}
+            override fun onOpenApp() {}
+        })
+
+        /** Settings -> Joystick: floating icon preview only, at the
+         *  exact chosen icon + size, same code as the real button. */
+        fun buildFloatingIconPreview(context: Context): LinearLayout {
+            val overlay = previewOverlay(context)
+            val size = MockLocationState.loadJoystickIconSizeDp(context)
             val wrap = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
             }
             wrap.addView(overlay.buildCollapsedButton(), LinearLayout.LayoutParams(
-                overlay.dp(58), overlay.dp(58)
-            ).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = overlay.dp(12) })
+                overlay.dp(size), overlay.dp(size)
+            ).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            disableChildren(wrap)
+            return wrap
+        }
+
+        /** Settings -> Joystick: expanded panel preview only. */
+        fun buildPanelPreview(context: Context): LinearLayout {
+            val overlay = previewOverlay(context)
+            val wrap = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
             wrap.addView(overlay.buildPanel(), LinearLayout.LayoutParams(
                 overlay.dp(250), LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { gravity = Gravity.CENTER_HORIZONTAL })
@@ -168,7 +180,7 @@ class JoystickOverlay(
 
     private fun buildCollapsedButton(): TextView = TextView(context).apply {
             text = MockLocationState.loadJoystickIcon(context)
-            textSize = 26f
+            textSize = MockLocationState.loadJoystickIconSizeDp(context) * 0.45f
             gravity = Gravity.CENTER
             setTextColor(TEXT_MAIN)
             background = GradientDrawable().apply {
@@ -188,7 +200,10 @@ class JoystickOverlay(
         val button = buildCollapsedButton()
         frame.addView(
             button,
-            FrameLayout.LayoutParams(dp(58), dp(58))
+            FrameLayout.LayoutParams(
+                dp(MockLocationState.loadJoystickIconSizeDp(context)),
+                dp(MockLocationState.loadJoystickIconSizeDp(context))
+            )
         )
         attachDrag(button) { showPanel() }
     }

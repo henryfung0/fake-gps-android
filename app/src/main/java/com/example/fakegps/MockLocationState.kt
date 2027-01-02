@@ -290,6 +290,16 @@ object MockLocationState {
             .edit().putString("joystick_icon", icon).apply()
     }
 
+    /** Floating icon diameter in dp (Settings -> Joystick +/-). */
+    fun loadJoystickIconSizeDp(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt("joystick_icon_size_dp", 58).coerceIn(40, 96)
+
+    fun saveJoystickIconSizeDp(context: Context, sizeDp: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt("joystick_icon_size_dp", sizeDp.coerceIn(40, 96)).apply()
+    }
+
     fun loadJoystickShow(context: Context, key: String): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean("joystick_show_$key", true)
