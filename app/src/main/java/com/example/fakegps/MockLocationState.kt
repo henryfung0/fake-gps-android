@@ -217,6 +217,26 @@ object MockLocationState {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putString("map_point_color", color).apply()
     }
+    // Icon for the point on the Map (Settings -> Map Popup). "dot" is the
+    // coloured dot with a white ring (uses the point colour above); the
+    // others are emoji markers.
+    val MAP_POINT_ICONS = listOf(
+        "dot" to "●", "pin" to "📍", "target" to "🎯", "star" to "⭐",
+        "flag" to "🚩", "paw" to "🐾", "mushroom" to "🍄", "heart" to "❤️"
+    )
+    fun loadMapPointIcon(context: Context): String {
+        val icon = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("map_point_icon", "dot") ?: "dot"
+        return if (MAP_POINT_ICONS.any { it.first == icon }) icon else "dot"
+    }
+    fun saveMapPointIcon(context: Context, icon: String) {
+        if (MAP_POINT_ICONS.any { it.first == icon }) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString("map_point_icon", icon).apply()
+        }
+    }
+    fun mapPointIconEmoji(icon: String): String =
+        MAP_POINT_ICONS.firstOrNull { it.first == icon }?.second ?: "●"
     // Route numbered waypoint icons + route line (Settings -> Route).
     val ROUTE_COLORS = MAP_POINT_COLORS
     fun routeColorHex(color: String): String = when (color) {

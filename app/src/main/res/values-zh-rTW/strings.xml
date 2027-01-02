@@ -217,6 +217,7 @@
     <string name="popup_size_small">小</string>
     <string name="popup_size_medium">中</string>
     <string name="popup_size_large">大</string>
+    <string name="settings_map_point_icon">📍 地圖標記圖示</string>
     <string name="settings_popup_name_max_lines">📏 名稱最多顯示行數</string>
     <string name="popup_name_lines_value">%1$d 行</string>
     <string name="settings_launch_page">🏠 啟動頁面</string>

@@ -220,6 +220,7 @@
     <string name="popup_size_small">小</string>
     <string name="popup_size_medium">中</string>
     <string name="popup_size_large">大</string>
+    <string name="settings_map_point_icon">📍 マップポイントアイコン</string>
     <string name="settings_popup_name_max_lines">📏 名前の最大行数</string>
     <string name="popup_name_lines_value">%1$d 行</string>
     <string name="settings_launch_page">🏠 起動ページ</string>

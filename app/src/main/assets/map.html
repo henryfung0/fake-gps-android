@@ -139,6 +139,12 @@
       box-shadow: 0 1px 5px rgba(0,0,0,0.45);
       box-sizing: border-box;
     }
+    .map-point-icon {
+      font-size: 26px;
+      line-height: 30px;
+      text-align: center;
+      filter: drop-shadow(0 1px 3px rgba(0,0,0,0.55));
+    }
     .loc-popup-postcard { display:flex; gap:8px; align-items:center; margin-top:6px; }
     .loc-popup-postcard img { width:52px; height:52px; object-fit:cover; border-radius:8px; }
     .loc-popup-name {
@@ -424,7 +430,8 @@
       document.documentElement.setAttribute('data-popup-size', size);
     };
 
-    var popupSettings = { pointColor: 'blue', showName: true, showCoordinate: true,
+    var popupSettings = { pointColor: 'blue', pointIcon: 'dot',
+      showName: true, showCoordinate: true,
       showCopy: true, showFavorite: true, showPostcard: true, showDistance: true,
       nameMaxLines: 2 };
     window.setPopupSettings = function (payload) {
@@ -441,7 +448,27 @@
       if (nameLines > 10) nameLines = 10;
       document.documentElement.style.setProperty(
         '--popup-name-lines', String(nameLines));
+      if (marker) marker.setIcon(mapPointIcon());
     };
+
+    // Settings -> Map Popup: map point icon. "dot" = coloured dot with a
+    // white ring; the others are emoji. Pin/flag anchor at their tip so
+    // the point still marks the exact coordinate.
+    function mapPointIcon() {
+      var icons = { pin: '📍', target: '🎯', star: '⭐', flag: '🚩',
+        paw: '🐾', mushroom: '🍄', heart: '❤️' };
+      var emoji = icons[popupSettings.pointIcon];
+      if (!emoji) {
+        return L.divIcon({ className: '', html: '<div class="map-point"></div>',
+          iconSize: [18, 18], iconAnchor: [9, 9] });
+      }
+      var anchor = [15, 15];
+      if (popupSettings.pointIcon === 'pin') anchor = [15, 28];
+      if (popupSettings.pointIcon === 'flag') anchor = [7, 28];
+      return L.divIcon({ className: '',
+        html: '<div class="map-point-icon">' + emoji + '</div>',
+        iconSize: [30, 30], iconAnchor: anchor });
+    }
 
     window.setPopupPlaceName = function (text) {
       var el = document.getElementById('locPopupName');
@@ -839,8 +866,7 @@
 
       marker = L.marker([currentLat, currentLng], {
         draggable: true,
-        icon: L.divIcon({ className: '', html: '<div class="map-point"></div>',
-          iconSize: [18, 18], iconAnchor: [9, 9] })
+        icon: mapPointIcon()
       }).addTo(map);
 
       marker.on('dragend', function() {

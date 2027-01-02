@@ -586,6 +586,8 @@ class SettingsActivity : Activity() {
         val leftButtons = btn("current_location", "◎") + btn("favorite", "★") +
             btn("history", "🕘") + btn("postcards", "✉️")
         val rightButtons = btn("compass", "🧭") + btn("zoom_in", "+") + btn("zoom_out", "−")
+        val pointIconKey = MockLocationState.loadMapPointIcon(this)
+        val pointIconEmoji = MockLocationState.mapPointIconEmoji(pointIconKey)
         return """
             <!DOCTYPE html>
             <html>
@@ -623,7 +625,15 @@ class SettingsActivity : Activity() {
                     });
                     L.tileLayer('$tileUrl', { attribution: '$attribution', maxZoom: 19 }).addTo(map);
                     var pc = {blue:'#2563eb',green:'#16a34a',red:'#dc2626',purple:'#9333ea',orange:'#ea580c',black:'#0f172a'}['${MockLocationState.loadMapPointColor(this)}'] || '#2563eb';
-                    L.marker([35.6586, 139.7454], { icon: L.divIcon({ className: '', html: '<div style="width:18px;height:18px;border-radius:50%;background:' + pc + ';border:3px solid #ffffff;box-shadow:0 1px 5px rgba(0,0,0,0.45);box-sizing:border-box;"></div>', iconSize: [18,18], iconAnchor: [9,9] }) }).addTo(map);
+                    var pointIcon = '$pointIconKey';
+                    var markerHtml = pointIcon === 'dot'
+                        ? '<div style="width:18px;height:18px;border-radius:50%;background:' + pc + ';border:3px solid #ffffff;box-shadow:0 1px 5px rgba(0,0,0,0.45);box-sizing:border-box;"></div>'
+                        : '<div style="font-size:26px;line-height:30px;text-align:center;filter:drop-shadow(0 1px 3px rgba(0,0,0,0.55));">$pointIconEmoji</div>';
+                    var markerSize = pointIcon === 'dot' ? [18,18] : [30,30];
+                    var markerAnchor = pointIcon === 'dot' ? [9,9]
+                        : pointIcon === 'pin' ? [15,28]
+                        : pointIcon === 'flag' ? [7,28] : [15,15];
+                    L.marker([35.6586, 139.7454], { icon: L.divIcon({ className: '', html: markerHtml, iconSize: markerSize, iconAnchor: markerAnchor }) }).addTo(map);
                 </script>
             </body>
             </html>
@@ -633,6 +643,7 @@ class SettingsActivity : Activity() {
     private lateinit var popupPreviewContainer: LinearLayout
     private lateinit var popupNameLinesLabel: TextView
     private val mapPointButtons = mutableMapOf<String, Button>()
+    private val mapPointIconButtons = mutableMapOf<String, Button>()
 
     private fun buildMapPopupContent(content: LinearLayout) {
         // Preview first, at the top of the Map Popup box.
@@ -771,6 +782,45 @@ class SettingsActivity : Activity() {
         content.addView(pointRow)
         refreshMapPointButtons()
 
+        // Map point icon: coloured dot (default) or an emoji marker.
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_map_point_icon)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+        val pointIconRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        mapPointIconButtons.clear()
+        for ((key, emoji) in MockLocationState.MAP_POINT_ICONS) {
+            val b = Button(this).apply {
+                text = emoji
+                textSize = 18f
+                minWidth = 0
+                minimumWidth = 0
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    if (key != "dot") marginStart = dp(6)
+                }
+                styleButton(this)
+                setOnClickListener {
+                    MockLocationState.saveMapPointIcon(this@SettingsActivity, key)
+                    refreshMapPointIconButtons()
+                    buildPopupPreview()
+                }
+            }
+            mapPointIconButtons[key] = b
+            pointIconRow.addView(b)
+        }
+        content.addView(pointIconRow)
+        refreshMapPointIconButtons()
+
         // Show / hide popup parts
         content.addView(TextView(this).apply {
             text = getString(R.string.settings_popup_show)
@@ -807,7 +857,30 @@ class SettingsActivity : Activity() {
 
     private fun refreshMapPointButtons() {
         val current = MockLocationState.loadMapPointColor(this)
-        for ((key, b) in mapPointButtons) styleButton(b, primary = key == current)
+        fun colorOf(key: String) = when (key) {
+            "green" -> 0xFF16A34A.toInt()
+            "red" -> 0xFFDC2626.toInt()
+            "purple" -> 0xFF9333EA.toInt()
+            "orange" -> 0xFFEA580C.toInt()
+            "black" -> 0xFF0F172A.toInt()
+            else -> 0xFF2563EB.toInt()
+        }
+        for ((key, b) in mapPointButtons) {
+            styleButton(b, primary = key == current)
+            // Unselected colour buttons show their own colour as the dot.
+            if (key != current) b.setTextColor(colorOf(key))
+        }
+        // The dot choice in the icon row follows the chosen point colour
+        // (white while it is the selected icon, on the green button).
+        if (MockLocationState.loadMapPointIcon(this) != "dot") {
+            mapPointIconButtons["dot"]?.setTextColor(colorOf(current))
+        }
+    }
+
+    private fun refreshMapPointIconButtons() {
+        val current = MockLocationState.loadMapPointIcon(this)
+        for ((key, b) in mapPointIconButtons) styleButton(b, primary = key == current)
+        refreshMapPointButtons()
     }
 
     // Native mock of the real Map popup: same size scale, point colour,
@@ -934,7 +1007,8 @@ class SettingsActivity : Activity() {
         })
         popupPreviewContainer.addView(box)
         // No triangle: the point on the Map sits under the popup box —
-        // coloured dot with a white ring, same as the real Map marker.
+        // chosen icon (coloured dot with a white ring by default),
+        // same as the real Map marker.
         val pointColor = when (MockLocationState.loadMapPointColor(this)) {
             "green" -> 0xFF16A34A.toInt()
             "red" -> 0xFFDC2626.toInt()
@@ -943,18 +1017,33 @@ class SettingsActivity : Activity() {
             "black" -> 0xFF0F172A.toInt()
             else -> 0xFF2563EB.toInt()
         }
-        val pointSize = dp((20 * scale).toInt())
-        popupPreviewContainer.addView(View(this).apply {
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(pointColor)
-                setStroke(dp(3), 0xFFFFFFFF.toInt())
-            }
-            layoutParams = LinearLayout.LayoutParams(pointSize, pointSize).apply {
-                gravity = android.view.Gravity.CENTER_HORIZONTAL
-                topMargin = dp(8)
-            }
-        })
+        val pointIcon = MockLocationState.loadMapPointIcon(this)
+        if (pointIcon == "dot") {
+            val pointSize = dp((20 * scale).toInt())
+            popupPreviewContainer.addView(View(this).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(pointColor)
+                    setStroke(dp(3), 0xFFFFFFFF.toInt())
+                }
+                layoutParams = LinearLayout.LayoutParams(pointSize, pointSize).apply {
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    topMargin = dp(8)
+                }
+            })
+        } else {
+            popupPreviewContainer.addView(TextView(this).apply {
+                text = MockLocationState.mapPointIconEmoji(pointIcon)
+                textSize = 24f * scale
+                gravity = android.view.Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    topMargin = dp(6)
+                }
+            })
+        }
     }
 
     private fun buildRouteContent(content: LinearLayout) {

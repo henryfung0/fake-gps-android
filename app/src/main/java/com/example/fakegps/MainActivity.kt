@@ -1100,6 +1100,7 @@ class MainActivity : Activity() {
         if (!::mapWebView.isInitialized) return
         val payload = JSONObject()
             .put("pointColor", MockLocationState.loadMapPointColor(this))
+            .put("pointIcon", MockLocationState.loadMapPointIcon(this))
             .put("showName", MockLocationState.loadPopupShow(this, "name"))
             .put("showCoordinate", MockLocationState.loadPopupShow(this, "coordinate"))
             .put("showCopy", MockLocationState.loadPopupShow(this, "copy"))
