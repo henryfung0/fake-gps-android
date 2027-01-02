@@ -13,6 +13,8 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -20,11 +22,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.StandardCharsets
 
 /**
- * Third tab: app language + Google sign-in (same account/state as
- * henrypc.vercel.app, stored server-side in Vercel). Collected/settings
- * sync through /api/state; language is part of the synced settings.
+ * Third tab: settings with sub-tabs for each category.
+ * Top row: Map | Postcards | Settings (main navigation)
+ * Second row: General | Map | Map Popup | Route | Favorite | Postcard | Google (settings categories)
  */
 class SettingsActivity : Activity() {
 
@@ -33,46 +36,68 @@ class SettingsActivity : Activity() {
         private const val BASE = "https://henrypc.vercel.app"
     }
 
+    // Main tabs (top row)
+    private enum class MainTab(
+        val titleRes: Int,
+        val target: Class<out Activity>
+    ) {
+        MAP(R.string.tab_map, MainActivity::class.java),
+        POSTCARDS(R.string.tab_postcards, PostcardsActivity::class.java),
+        SETTINGS(R.string.tab_settings, SettingsActivity::class.java)
+    }
+
+    // Settings sub-tabs (second row - only visible on Settings tab)
+    private enum class SubTab(
+        val titleRes: Int,
+        val icon: String
+    ) {
+        GENERAL(R.string.settings_category_general, "⚙"),
+        MAP(R.string.settings_category_map, "🗺️"),
+        MAP_POPUP(R.string.settings_category_map_popup, "🗺️"),
+        ROUTE(R.string.settings_category_route, "🚗"),
+        FAVORITE(R.string.settings_category_favorite, "⭐"),
+        POSTCARD(R.string.settings_category_postcard, "📮"),
+        GOOGLE(R.string.settings_google, "🔐")
+    }
+
     private lateinit var prefs: SharedPreferences
+
+    // Main tab buttons
     private lateinit var mapTabBtn: Button
-    private lateinit var langLabel: TextView
-    private lateinit var googleLabel: TextView
-    private lateinit var googleBtn: Button
-    private lateinit var hintLabel: TextView
+    private lateinit var postcardsTabBtn: Button
+    private lateinit var settingsTabBtn: Button
+
+    // Sub-tab buttons
+    private var currentSubTab: SubTab = SubTab.GENERAL
+    private val subTabButtons = mutableMapOf<SubTab, Button>()
+    private var subTabBar: LinearLayout? = null
+
+    // UI state
+    private var uiLang: String = Loc.DEFAULT
     private val langButtons = mutableMapOf<String, Button>()
     private val mapStyleButtons = mutableMapOf<String, Button>()
     private val popupSizeButtons = mutableMapOf<String, Button>()
     private val launchPageButtons = mutableMapOf<String, Button>()
     private lateinit var jitterCheck: CheckBox
+    private lateinit var jitterHelpBtn: Button
     private lateinit var carSpeedBtn: Button
     private lateinit var footSpeedBtn: Button
-    private lateinit var carRandomRow: LinearLayout
     private lateinit var carRandomMinBtn: Button
     private lateinit var carRandomMaxBtn: Button
-    private lateinit var footRandomRow: LinearLayout
+    private lateinit var carRandomRow: LinearLayout
     private lateinit var footRandomMinBtn: Button
     private lateinit var footRandomMaxBtn: Button
-    private var uiLang: String = Loc.DEFAULT
+    private lateinit var footRandomRow: LinearLayout
+    private lateinit var favShowPostcardImageCheck: CheckBox
+    private lateinit var favShowCategoryIconCheck: CheckBox
+    private lateinit var favSpotIconModeRadios: Array<RadioButton>
+    private lateinit var langLabel: TextView
+    private lateinit var googleLabel: TextView
+    private lateinit var googleBtn: Button
+    private lateinit var hintLabel: TextView
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-
-    private fun currentLang(): String {
-        return try {
-            val st = prefs.getString("settings", null)
-            if (st == null) "en" else JSONObject(st).optString("lang", "en").ifEmpty { "en" }
-        } catch (_: Exception) {
-            "en"
-        }
-    }
-
-    private fun styleButton(b: Button, primary: Boolean = false): Button = b.apply {
-        setBackgroundResource(
-            if (primary) R.drawable.bg_button_start else R.drawable.bg_button_secondary
-        )
-        setTextColor(if (primary) Color.WHITE else getColor(R.color.text_primary))
-        isAllCaps = false
-        minHeight = 0
-    }
+    // Sub-tab content views
+    private val subTabContentViews = mutableMapOf<SubTab, LinearLayout>()
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(Loc.wrap(newBase))
@@ -101,45 +126,139 @@ class SettingsActivity : Activity() {
             setBackgroundColor(getColor(R.color.bg_screen))
         }
 
-        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        // ===== MAIN TABS (top row) =====
+        val mainTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         mapTabBtn = Button(this).apply {
             text = getString(R.string.tab_map)
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
             styleButton(this)
-            setOnClickListener {
-                TabSwitch.to(this@SettingsActivity, MainActivity::class.java)
-            }
+            setOnClickListener { TabSwitch.to(this@SettingsActivity, MainActivity::class.java) }
         }
-        val postcardsTab = Button(this).apply {
+        postcardsTabBtn = Button(this).apply {
             text = getString(R.string.tab_postcards)
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) }
             styleButton(this)
-            setOnClickListener {
-                TabSwitch.to(this@SettingsActivity, PostcardsActivity::class.java)
-            }
+            setOnClickListener { TabSwitch.to(this@SettingsActivity, PostcardsActivity::class.java) }
         }
-        val settingsTab = Button(this).apply {
+        settingsTabBtn = Button(this).apply {
             text = getString(R.string.tab_settings)
             isEnabled = false
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) }
             styleButton(this)
+            setBackgroundResource(R.drawable.bg_button_start)
+            setTextColor(Color.WHITE)
         }
-        tabs.addView(mapTabBtn); tabs.addView(postcardsTab); tabs.addView(settingsTab)
-        root.addView(tabs)
+        mainTabs.addView(mapTabBtn)
+        mainTabs.addView(postcardsTabBtn)
+        mainTabs.addView(settingsTabBtn)
+        root.addView(mainTabs)
 
+        // ===== SUB TABS (second row) =====
+        subTabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundResource(R.drawable.bg_card)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+
+        for (subTab in SubTab.values()) {
+            val btn = Button(this).apply {
+                text = getString(subTab.titleRes)
+                textSize = 12f
+                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
+                isAllCaps = false
+                minHeight = 0
+                setOnClickListener { selectSubTab(subTab) }
+            }
+            subTabButtons[subTab] = btn
+            subTabBar!!.addView(btn)
+        }
+        root.addView(subTabBar!!)
+
+        // ===== CONTENT AREA =====
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
             ).apply { topMargin = dp(8) }
         }
-        val content = LinearLayout(this).apply {
+        val contentContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        scroll.addView(contentContainer)
+        root.addView(scroll)
+
+        // Build content for each sub-tab (initially hidden except current)
+        for (subTab in SubTab.values()) {
+            val content = buildSubTabContent(subTab)
+            content.visibility = if (subTab == currentSubTab) View.VISIBLE else View.GONE
+            subTabContentViews[subTab] = content
+            contentContainer.addView(content)
+        }
+
+        // Version info at bottom
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        } catch (_: Exception) {
+            ""
+        }
+        contentContainer.addView(TextView(this).apply {
+            text = "Fake GPS v$version · henrypc.vercel.app"
+            textSize = 12f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(24), 0, 0)
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+        })
+
+        setContentView(root)
+        updateSubTabSelection()
+        refresh()
+    }
+
+    private fun buildSubTabContent(subTab: SubTab): LinearLayout {
+        return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_card)
             setPadding(dp(16), dp(16), dp(16), dp(16))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }.also { content ->
+            when (subTab) {
+                SubTab.GENERAL -> buildGeneralContent(content)
+                SubTab.MAP -> buildMapContent(content)
+                SubTab.MAP_POPUP -> buildMapPopupContent(content)
+                SubTab.ROUTE -> buildRouteContent(content)
+                SubTab.FAVORITE -> buildFavoriteContent(content)
+                SubTab.POSTCARD -> buildPostcardContent(content)
+                SubTab.GOOGLE -> buildGoogleContent(content)
+            }
         }
-        scroll.addView(content)
-        root.addView(scroll)
+    }
 
+    private fun selectSubTab(subTab: SubTab) {
+        if (subTab != currentSubTab) {
+            currentSubTab = subTab
+            updateSubTabSelection()
+            refresh()
+        }
+    }
+
+    private fun updateSubTabSelection() {
+        for ((subTab, btn) in subTabButtons) {
+            val isSelected = subTab == currentSubTab
+            btn.setBackgroundResource(if (isSelected) R.drawable.bg_button_start else R.drawable.bg_button_secondary)
+            btn.setTextColor(if (isSelected) Color.WHITE else getColor(R.color.text_primary))
+        }
+        for ((subTab, content) in subTabContentViews) {
+            content.visibility = if (subTab == currentSubTab) View.VISIBLE else View.GONE
+        }
+    }
+
+    // ============ SUB-TAB CONTENT BUILDERS ============
+
+    private fun buildGeneralContent(content: LinearLayout) {
         langLabel = TextView(this).apply {
             text = getString(R.string.settings_language)
             textSize = 16f
@@ -154,27 +273,28 @@ class SettingsActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }
         }
+        langButtons.clear()
         for ((code, label) in listOf("en" to "EN", "zh" to "中文", "ja" to "日本語")) {
             val b = Button(this).apply {
                 text = label
                 layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                     if (code != "en") marginStart = dp(8)
                 }
+                styleButton(this)
                 setOnClickListener { setLanguage(code) }
             }
             langButtons[code] = b
             langRow.addView(b)
         }
         content.addView(langRow)
+    }
 
+    private fun buildMapContent(content: LinearLayout) {
         content.addView(TextView(this).apply {
             text = getString(R.string.settings_map_style)
             textSize = 16f
             setTextColor(getColor(R.color.text_primary))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(24) }
         })
 
         val styleRow1 = LinearLayout(this).apply {
@@ -183,6 +303,7 @@ class SettingsActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }
         }
+        mapStyleButtons.clear()
         for ((key, labelRes) in listOf(
             "osm" to R.string.map_style_osm,
             "light" to R.string.map_style_light,
@@ -193,6 +314,7 @@ class SettingsActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                     if (key != "osm") marginStart = dp(8)
                 }
+                styleButton(this)
                 setOnClickListener { setMapStyle(key) }
             }
             mapStyleButtons[key] = b
@@ -215,21 +337,22 @@ class SettingsActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                     if (key != "topo") marginStart = dp(8)
                 }
+                styleButton(this)
                 setOnClickListener { setMapStyle(key) }
             }
             mapStyleButtons[key] = b
             styleRow2.addView(b)
         }
         content.addView(styleRow2)
+    }
 
+    private fun buildMapPopupContent(content: LinearLayout) {
+        // Popup size
         content.addView(TextView(this).apply {
             text = getString(R.string.settings_popup_size)
             textSize = 16f
             setTextColor(getColor(R.color.text_primary))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(24) }
         })
 
         val popupSizeRow = LinearLayout(this).apply {
@@ -238,6 +361,7 @@ class SettingsActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }
         }
+        popupSizeButtons.clear()
         for ((key, labelRes) in listOf(
             "small" to R.string.popup_size_small,
             "medium" to R.string.popup_size_medium,
@@ -248,6 +372,7 @@ class SettingsActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                     if (key != "small") marginStart = dp(8)
                 }
+                styleButton(this)
                 setOnClickListener { setPopupSize(key) }
             }
             popupSizeButtons[key] = b
@@ -255,6 +380,7 @@ class SettingsActivity : Activity() {
         }
         content.addView(popupSizeRow)
 
+        // Launch page
         content.addView(TextView(this).apply {
             text = getString(R.string.settings_launch_page)
             textSize = 16f
@@ -271,6 +397,7 @@ class SettingsActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }
         }
+        launchPageButtons.clear()
         for ((key, labelRes) in listOf(
             MockLocationState.LAUNCH_PAGE_MAP to R.string.launch_page_map,
             MockLocationState.LAUNCH_PAGE_POSTCARDS to R.string.launch_page_postcards
@@ -280,6 +407,7 @@ class SettingsActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                     if (key != MockLocationState.LAUNCH_PAGE_MAP) marginStart = dp(8)
                 }
+                styleButton(this)
                 setOnClickListener { setLaunchPage(key) }
             }
             launchPageButtons[key] = b
@@ -287,6 +415,7 @@ class SettingsActivity : Activity() {
         }
         content.addView(launchPageRow)
 
+        // Jitter
         val jitterRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -306,7 +435,7 @@ class SettingsActivity : Activity() {
                 }
             }
         }
-        val jitterHelpBtn = Button(this).apply {
+        jitterHelpBtn = Button(this).apply {
             text = "?"
             textSize = 13f
             contentDescription = getString(R.string.label_jitter)
@@ -317,15 +446,14 @@ class SettingsActivity : Activity() {
         jitterRow.addView(jitterCheck)
         jitterRow.addView(jitterHelpBtn)
         content.addView(jitterRow)
+    }
 
+    private fun buildRouteContent(content: LinearLayout) {
         content.addView(TextView(this).apply {
             text = getString(R.string.settings_route_speed)
             textSize = 16f
             setTextColor(getColor(R.color.text_primary))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(24) }
         })
 
         fun speedBtn(onClick: () -> Unit): Button = Button(this).apply {
@@ -349,12 +477,6 @@ class SettingsActivity : Activity() {
             addView(button)
         }
 
-        carSpeedBtn = speedBtn { showDefaultSpeedDialog(MockLocationState.ROUTE_PROFILE_CAR) }
-        content.addView(speedRow(R.string.settings_default_car_speed, carSpeedBtn))
-
-        footSpeedBtn = speedBtn { showDefaultSpeedDialog(MockLocationState.ROUTE_PROFILE_FOOT) }
-        content.addView(speedRow(R.string.settings_default_foot_speed, footSpeedBtn))
-
         fun randomRangeRow(labelRes: Int, minBtn: Button, maxBtn: Button): LinearLayout =
             LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -373,6 +495,12 @@ class SettingsActivity : Activity() {
                 addView(maxBtn)
             }
 
+        carSpeedBtn = speedBtn { showDefaultSpeedDialog(MockLocationState.ROUTE_PROFILE_CAR) }
+        content.addView(speedRow(R.string.settings_default_car_speed, carSpeedBtn))
+
+        footSpeedBtn = speedBtn { showDefaultSpeedDialog(MockLocationState.ROUTE_PROFILE_FOOT) }
+        content.addView(speedRow(R.string.settings_default_foot_speed, footSpeedBtn))
+
         carRandomMinBtn = speedBtn { showRandomSpeedDialog(MockLocationState.ROUTE_PROFILE_CAR, isMin = true) }
         carRandomMaxBtn = speedBtn { showRandomSpeedDialog(MockLocationState.ROUTE_PROFILE_CAR, isMin = false) }
         carRandomRow = randomRangeRow(R.string.settings_random_speed_car, carRandomMinBtn, carRandomMaxBtn)
@@ -382,7 +510,122 @@ class SettingsActivity : Activity() {
         footRandomMaxBtn = speedBtn { showRandomSpeedDialog(MockLocationState.ROUTE_PROFILE_FOOT, isMin = false) }
         footRandomRow = randomRangeRow(R.string.settings_random_speed_foot, footRandomMinBtn, footRandomMaxBtn)
         content.addView(footRandomRow)
+    }
 
+    private fun buildFavoriteContent(content: LinearLayout) {
+        // Show postcard image on left
+        favShowPostcardImageCheck = CheckBox(this).apply {
+            text = getString(R.string.settings_fav_show_postcard_image)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent_green))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+            setOnCheckedChangeListener { _, isChecked ->
+                MockLocationState.saveFavShowPostcardImage(this@SettingsActivity, isChecked)
+            }
+        }
+        content.addView(favShowPostcardImageCheck)
+
+        // Show category icon
+        favShowCategoryIconCheck = CheckBox(this).apply {
+            text = getString(R.string.settings_fav_show_category_icon)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent_green))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+            setOnCheckedChangeListener { _, isChecked ->
+                MockLocationState.saveFavShowCategoryIcon(this@SettingsActivity, isChecked)
+            }
+        }
+        content.addView(favShowCategoryIconCheck)
+
+        // Spot icon mode - radio buttons
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_fav_spot_icon_mode)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+
+        val spotIconGroup = RadioGroup(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+
+        val spotIconOptions = listOf(
+            0 to R.string.settings_fav_spot_icon_none,
+            1 to R.string.settings_fav_spot_icon_left,
+            2 to R.string.settings_fav_spot_icon_background
+        )
+
+        favSpotIconModeRadios = Array(3) { _ -> RadioButton(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) }
+            setTextColor(getColor(R.color.text_primary))
+            buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent_green))
+        }}
+
+        for ((index, pair) in spotIconOptions.withIndex()) {
+            val (mode, labelRes) = pair
+            val rb = favSpotIconModeRadios[mode]
+            rb.text = getString(labelRes)
+            rb.textSize = 15f
+            rb.setOnClickListener {
+                MockLocationState.saveFavSpotIconMode(this@SettingsActivity, mode)
+            }
+            spotIconGroup.addView(rb)
+        }
+        content.addView(spotIconGroup)
+    }
+
+    private fun buildPostcardContent(content: LinearLayout) {
+        content.addView(TextView(this).apply {
+            text = "Postcard settings coming soon..."
+            textSize = 16f
+            setTextColor(getColor(R.color.text_secondary))
+            gravity = android.view.Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        })
+
+        content.addView(TextView(this).apply {
+            text = "Planned features:"
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+
+        val items = listOf(
+            "Postcard image loading options",
+            "Auto-refresh interval",
+            "Notification preferences",
+            "Sync options"
+        )
+        for (item in items) {
+            content.addView(TextView(this).apply {
+                text = "• $item"
+                textSize = 14f
+                setTextColor(getColor(R.color.text_secondary))
+                setPadding(0, dp(8), 0, 0)
+            })
+        }
+    }
+
+    private fun buildGoogleContent(content: LinearLayout) {
         googleLabel = TextView(this).apply {
             text = getString(R.string.settings_google)
             textSize = 16f
@@ -405,52 +648,24 @@ class SettingsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
             ).apply { topMargin = dp(12) }
+            styleButton(this)
             setOnClickListener { onGoogleButton() }
         }
         content.addView(googleBtn)
-
-        val version = try {
-            packageManager.getPackageInfo(packageName, 0).versionName
-        } catch (_: Exception) {
-            ""
-        }
-        content.addView(TextView(this).apply {
-            text = "Fake GPS v$version · henrypc.vercel.app"
-            textSize = 12f
-            setTextColor(getColor(R.color.text_secondary))
-            setPadding(0, dp(28), 0, 0)
-        })
-
-        setContentView(root)
-        refresh()
     }
 
+    // ============ REFRESH & HELPERS ============
+
     private fun refresh() {
-        if (!::langLabel.isInitialized) return
-        langLabel.text = getString(R.string.settings_language)
-        googleLabel.text = getString(R.string.settings_google)
-        val token = prefs.getString("token", null)
-        val user = prefs.getString("user", "") ?: ""
-        hintLabel.text = if (token == null) {
-            getString(R.string.settings_hint) + "\n" + getString(R.string.status_not_signed_in)
-        } else {
-            getString(R.string.status_signed_in) + if (user.isNotEmpty()) ": $user" else ""
-        }
-        googleBtn.text = if (token == null) {
-            getString(R.string.action_sign_in_google)
-        } else {
-            getString(R.string.action_sign_out)
-        }
-        styleButton(googleBtn, primary = token == null)
-        val running = MockLocationState.status.isRunning
-        mapTabBtn.setBackgroundResource(
-            if (running) R.drawable.bg_button_start else R.drawable.bg_button_secondary
-        )
-        mapTabBtn.setTextColor(if (running) Color.WHITE else getColor(R.color.text_primary))
+        // General
         val lang = currentLang()
         for ((code, b) in langButtons) styleButton(b, primary = code == lang)
+
+        // Map
         val style = MockLocationState.loadMapStyle(this)
         for ((key, b) in mapStyleButtons) styleButton(b, primary = key == style)
+
+        // Map Popup
         val popupSize = MockLocationState.loadPopupSize(this)
         for ((key, b) in popupSizeButtons) styleButton(b, primary = key == popupSize)
         val launchPage = MockLocationState.loadLaunchPage(this)
@@ -458,6 +673,8 @@ class SettingsActivity : Activity() {
         if (::jitterCheck.isInitialized) {
             jitterCheck.isChecked = MockLocationState.loadJitterEnabled(this)
         }
+
+        // Route
         if (::carSpeedBtn.isInitialized) {
             carSpeedBtn.text = getString(
                 R.string.route_speed_option,
@@ -484,6 +701,102 @@ class SettingsActivity : Activity() {
                 MockLocationState.loadRandomSpeedMaxKmh(this, MockLocationState.ROUTE_PROFILE_FOOT)
             )
         }
+
+        // Favorite page
+        if (::favShowPostcardImageCheck.isInitialized) {
+            favShowPostcardImageCheck.isChecked = MockLocationState.loadFavShowPostcardImage(this)
+        }
+        if (::favShowCategoryIconCheck.isInitialized) {
+            favShowCategoryIconCheck.isChecked = MockLocationState.loadFavShowCategoryIcon(this)
+        }
+        if (::favSpotIconModeRadios.isInitialized) {
+            val mode = MockLocationState.loadFavSpotIconMode(this)
+            for (i in favSpotIconModeRadios.indices) {
+                favSpotIconModeRadios[i].isChecked = (i == mode)
+            }
+        }
+
+        // Google
+        if (::googleLabel.isInitialized) {
+            googleLabel.text = getString(R.string.settings_google)
+            val token = prefs.getString("token", null)
+            val user = prefs.getString("user", "") ?: ""
+            hintLabel.text = if (token == null) {
+                getString(R.string.settings_hint) + "\n" + getString(R.string.status_not_signed_in)
+            } else {
+                getString(R.string.status_signed_in) + if (user.isNotEmpty()) ": $user" else ""
+            }
+            googleBtn.text = if (token == null) {
+                getString(R.string.action_sign_in_google)
+            } else {
+                getString(R.string.action_sign_out)
+            }
+            styleButton(googleBtn, primary = token == null)
+        }
+    }
+
+    // ============ ACTIONS ============
+
+    private fun currentLang(): String {
+        return try {
+            val st = prefs.getString("settings", null)
+            if (st == null) "en" else JSONObject(st).optString("lang", "en").ifEmpty { "en" }
+        } catch (_: Exception) {
+            "en"
+        }
+    }
+
+    private fun styleButton(b: Button, primary: Boolean = false): Button = b.apply {
+        setBackgroundResource(
+            if (primary) R.drawable.bg_button_start else R.drawable.bg_button_secondary
+        )
+        setTextColor(if (primary) Color.WHITE else getColor(R.color.text_primary))
+        isAllCaps = false
+        minHeight = 0
+    }
+
+    private fun setLanguage(code: String) {
+        try {
+            val st = prefs.getString("settings", null)
+            val obj = if (st == null) JSONObject() else JSONObject(st)
+            obj.put("lang", code)
+            prefs.edit().putString("settings", obj.toString()).apply()
+        } catch (e: Exception) {
+            AppLog.warn("Failed to save language setting", e, tag = TAG)
+        }
+        pushState()
+        recreate()
+    }
+
+    private fun setMapStyle(style: String) {
+        MockLocationState.saveMapStyle(this, style)
+        refresh()
+    }
+
+    private fun setPopupSize(size: String) {
+        MockLocationState.savePopupSize(this, size)
+        refresh()
+    }
+
+    private fun setLaunchPage(page: String) {
+        MockLocationState.saveLaunchPage(this, page)
+        refresh()
+    }
+
+    private fun setJitter(enabled: Boolean) {
+        MockLocationState.saveJitterEnabled(this, enabled)
+        val status = MockLocationState.status
+        if (status.isRunning) {
+            MockLocationService.updateLocation(this, status.latitude, status.longitude, enabled)
+        }
+    }
+
+    private fun showJitterHelp() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.jitter_help_title)
+            .setMessage(R.string.jitter_help_message)
+            .setPositiveButton(R.string.dialog_ok, null)
+            .show()
     }
 
     private fun showDefaultSpeedDialog(profile: String) {
@@ -561,55 +874,9 @@ class SettingsActivity : Activity() {
             .show()
     }
 
-    private fun setJitter(enabled: Boolean) {
-        MockLocationState.saveJitterEnabled(this, enabled)
-        val status = MockLocationState.status
-        if (status.isRunning) {
-            MockLocationService.updateLocation(this, status.latitude, status.longitude, enabled)
-        }
-    }
-
-    private fun showJitterHelp() {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.jitter_help_title)
-            .setMessage(R.string.jitter_help_message)
-            .setPositiveButton(R.string.dialog_ok, null)
-            .show()
-    }
-
-    private fun setMapStyle(style: String) {
-        MockLocationState.saveMapStyle(this, style)
-        refresh()
-    }
-
-    private fun setPopupSize(size: String) {
-        MockLocationState.savePopupSize(this, size)
-        refresh()
-    }
-
-    private fun setLaunchPage(page: String) {
-        MockLocationState.saveLaunchPage(this, page)
-        refresh()
-    }
-
-    private fun setLanguage(code: String) {
-        try {
-            val st = prefs.getString("settings", null)
-            val obj = if (st == null) JSONObject() else JSONObject(st)
-            obj.put("lang", code)
-            prefs.edit().putString("settings", obj.toString()).apply()
-        } catch (e: Exception) {
-            AppLog.warn("Failed to save language setting", e, tag = TAG)
-        }
-        pushState()
-        recreate()
-    }
-
     private fun onGoogleButton() {
         val token = prefs.getString("token", null)
         if (token == null) {
-            // Browser does the Google login; henrypc redirects back via
-            // henrypc://auth?token=… to the Postcards tab, which syncs.
             try {
                 startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse("$BASE/api/auth?action=login&return=app"))
@@ -631,12 +898,10 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** Push local Collected/Reported/settings (incl. language) to the server. */
+    /** Push local settings to server. */
     private fun pushState() {
         val token = prefs.getString("token", null) ?: return
         val body = JSONObject().apply {
-            put("collected", JSONArray(prefs.getString("collected", "[]")))
-            put("wrong", JSONArray(prefs.getString("wrong", "[]")))
             val st = prefs.getString("settings", null)
             if (st != null) put("settings", JSONObject(st))
         }
@@ -649,13 +914,14 @@ class SettingsActivity : Activity() {
                 conn.doOutput = true
                 conn.setRequestProperty("Authorization", "Bearer $token")
                 conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                conn.outputStream.use { it.write(body.toString().toByteArray(StandardCharsets.UTF_8)) }
                 conn.responseCode
                 conn.disconnect()
             } catch (e: Exception) {
-                // Offline: local copy kept, re-pushed by Postcards tab later.
                 AppLog.info("State push failed: ${e.message}", tag = TAG)
             }
         }.start()
     }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 }

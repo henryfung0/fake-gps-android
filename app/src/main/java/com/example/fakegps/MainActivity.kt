@@ -1,6 +1,7 @@
 package com.example.fakegps
 
 import android.Manifest
+import com.example.fakegps.JoystickOverlay
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
@@ -90,6 +91,7 @@ class MainActivity : Activity() {
     private lateinit var routeRepeatCount: TextView
     private lateinit var routeRepeatPlusBtn: Button
     private lateinit var routeSaveBtn: Button
+    private lateinit var joystickCheckBox: CheckBox
 
     private var selectedLat: Double = MockStatus.DEFAULT_LAT
     private var selectedLng: Double = MockStatus.DEFAULT_LNG
@@ -200,6 +202,7 @@ class MainActivity : Activity() {
         intent.removeExtra(EXTRA_FLY_LAT); intent.removeExtra(EXTRA_FLY_LNG)
         if (!MockLocationState.isValidCoordinate(lat, lng)) return
         selectLocation(lat, lng, moveMap = true, zoom = 15, updateRunning = false)
+        showLocationPopup(lat, lng, selectedLat, selectedLng)
         MockLocationState.recordRecentCoordinate(this, "", lat, lng)
         Toast.makeText(
             this, R.string.toast_coordinate_ready, Toast.LENGTH_LONG
@@ -257,6 +260,7 @@ class MainActivity : Activity() {
         routeRepeatCount = findViewById(R.id.routeRepeatCount)
         routeRepeatPlusBtn = findViewById(R.id.routeRepeatPlusBtn)
         routeSaveBtn = findViewById(R.id.routeSaveBtn)
+        joystickCheckBox = findViewById(R.id.joystickCheckBox)
     }
 
     private fun restoreInitialState() {
@@ -424,6 +428,9 @@ class MainActivity : Activity() {
                     MockLocationService.start(
                         this, lat, lng, MockLocationState.loadJitterEnabled(this)
                     )
+                    if (joystickCheckBox.isChecked) {
+                        enableJoystickOverlay()
+                    }
                     maybePromptOverlayPermission()
                 }
             }
@@ -436,6 +443,63 @@ class MainActivity : Activity() {
             TabSwitch.to(this, SettingsActivity::class.java)
         }
         errorDevOptionsBtn.setOnClickListener { openDeveloperOptions() }
+        joystickCheckBox.setOnCheckedChangeListener { _, isChecked ->
+            saveJoystickPreference(isChecked)
+            if (isChecked) {
+                enableJoystickOverlay()
+            } else {
+                disableJoystickOverlay()
+            }
+        }
+    }
+
+    private fun enableJoystickOverlay() {
+        if (!MockLocationState.status.isRunning) {
+            return
+        }
+        if (!JoystickOverlay.canShow(this)) {
+            joystickCheckBox.isChecked = false
+            saveJoystickPreference(false)
+            showOverlayPermissionDialog()
+            return
+        }
+        val intent = Intent(this, MockLocationService::class.java).apply {
+            action = MockLocationService.ACTION_SHOW_OVERLAY
+        }
+        startService(intent)
+    }
+
+    private fun disableJoystickOverlay() {
+        if (MockLocationState.status.isRunning) {
+            val intent = Intent(this, MockLocationService::class.java).apply {
+                action = MockLocationService.ACTION_HIDE_OVERLAY
+            }
+            startService(intent)
+        }
+    }
+
+    private fun saveJoystickPreference(enabled: Boolean) {
+        getSharedPreferences("fake_gps_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("joystick_enabled", enabled)
+            .apply()
+    }
+
+    private fun loadJoystickPreference(): Boolean {
+        return getSharedPreferences("fake_gps_prefs", Context.MODE_PRIVATE)
+            .getBoolean("joystick_enabled", false)
+    }
+
+    private fun showOverlayPermissionDialog() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.overlay_permission_title)
+            .setMessage(R.string.overlay_permission_message)
+            .setPositiveButton(R.string.overlay_permission_open) { _, _ ->
+                val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                startActivity(intent)
+            }
+            .setNegativeButton(R.string.overlay_permission_later, null)
+            .show()
     }
 
 
@@ -1507,6 +1571,9 @@ class MainActivity : Activity() {
             if (useRandom) MockLocationState.loadRandomSpeedMinKmh(this, routeProfile) else null,
             if (useRandom) MockLocationState.loadRandomSpeedMaxKmh(this, routeProfile) else null
         )
+        if (joystickCheckBox.isChecked) {
+            enableJoystickOverlay()
+        }
         maybePromptOverlayPermission()
         Toast.makeText(this, R.string.toast_route_started, Toast.LENGTH_SHORT).show()
     }
@@ -1570,8 +1637,9 @@ class MainActivity : Activity() {
                 routePoints = emptyList()
                 routeFetchSeq++
                 routeFetching = false
-                updateRouteUi()
-            }
+updateRouteUi()
+        joystickCheckBox.isChecked = loadJoystickPreference()
+    }
         }
 
         @JavascriptInterface

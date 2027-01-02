@@ -202,6 +202,7 @@ class PostcardsActivity : Activity() {
     private var allCards: List<Postcard> = emptyList()
     private var filtered: List<Postcard> = emptyList()
     private var shown = PAGE_SIZE
+    private var savedScrollPosition: Int = 0
     private val imageExecutor = Executors.newFixedThreadPool(4)
     private val bitmapCache = PostcardsStore.bitmapCache
     private val faviconCache = PostcardsStore.faviconCache
@@ -257,7 +258,23 @@ class PostcardsActivity : Activity() {
         }
         if (::mapTabBtn.isInitialized) {
             updateSettingsUi()
-            if (allCards.isNotEmpty()) applyFilters()
+            if (allCards.isNotEmpty()) {
+                applyFilters()
+                if (savedScrollPosition > 0) {
+                    grid.post {
+                        val layoutManager = grid.layoutManager as? GridLayoutManager
+                        layoutManager?.scrollToPositionWithOffset(savedScrollPosition, 0)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        val layoutManager = grid.layoutManager as? GridLayoutManager
+        if (layoutManager != null) {
+            savedScrollPosition = layoutManager.findFirstVisibleItemPosition()
         }
     }
 
@@ -1528,13 +1545,20 @@ class PostcardsActivity : Activity() {
             .show()
     }
 
-    /** Jump back to Map with the coordinate filled in, ready for Start mocking.
-     *  Does NOT start/update mocking — the user presses Start on the Map page. */
     private fun flyThere(card: Postcard, lat: Double, lng: Double) {
-        MockLocationState.saveLastLocation(this, lat, lng)
-        TabSwitch.to(this, MainActivity::class.java) {
-            putExtra(MainActivity.EXTRA_FLY_LAT, lat)
-            putExtra(MainActivity.EXTRA_FLY_LNG, lng)
+        if (MockLocationState.status.isRunning) {
+            MockLocationService.updateLocation(
+                this, lat, lng, MockLocationState.loadJitterEnabled(this)
+            )
+            MockLocationState.saveLastLocation(this, lat, lng)
+            MockLocationState.recordRecentCoordinate(this, card.topic, lat, lng)
+            Toast.makeText(this, "Mock location updated to ${card.topic}", Toast.LENGTH_SHORT).show()
+        } else {
+            MockLocationState.saveLastLocation(this, lat, lng)
+            TabSwitch.to(this, MainActivity::class.java) {
+                putExtra(MainActivity.EXTRA_FLY_LAT, lat)
+                putExtra(MainActivity.EXTRA_FLY_LNG, lng)
+            }
         }
     }
 

@@ -37,6 +37,7 @@ class MockLocationService : Service() {
         const val ACTION_UPDATE = "com.example.fakegps.ACTION_UPDATE"
         const val ACTION_STOP = "com.example.fakegps.ACTION_STOP"
         const val ACTION_SHOW_OVERLAY = "com.example.fakegps.ACTION_SHOW_OVERLAY"
+        const val ACTION_HIDE_OVERLAY = "com.example.fakegps.ACTION_HIDE_OVERLAY"
 
         const val EXTRA_LAT = "extra_lat"
         const val EXTRA_LNG = "extra_lng"
@@ -257,6 +258,12 @@ class MockLocationService : Service() {
             ACTION_SHOW_OVERLAY -> {
                 if (!running) return START_NOT_STICKY
                 showOverlay()
+                return START_STICKY
+            }
+
+            ACTION_HIDE_OVERLAY -> {
+                if (!running) return START_NOT_STICKY
+                overlay?.hide()
                 return START_STICKY
             }
 
