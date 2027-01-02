@@ -17,12 +17,28 @@ data class FavoritePlace(
     val longitude: Double
 )
 
+data class SavedRoute(
+    val name: String,
+    val profile: String,
+    val waypoints: List<GeoPoint>,
+    val points: List<GeoPoint>,
+    val speedKmh: Int,
+    val createdAt: Long = 0L
+)
+
+data class RecentCoordinate(
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val timestamp: Long = 0L
+)
+
 data class MockStatus(
     val isRunning: Boolean = false,
     val latitude: Double = DEFAULT_LAT,
     val longitude: Double = DEFAULT_LNG,
     val jitterEnabled: Boolean = false,
-    val errorMessage: String? = null
+    val errorResId: Int? = null
 ) {
     companion object {
         const val DEFAULT_LAT = 35.6586
@@ -36,7 +52,26 @@ object MockLocationState {
     private const val KEY_LNG = "last_lng"
     private const val KEY_JITTER = "jitter_enabled"
     private const val KEY_FAVORITES = "favorites_json"
-    private const val KEY_SEEDED = "favorites_seeded"
+    private const val KEY_MAP_STYLE = "map_style"
+    const val DEFAULT_MAP_STYLE = "dark"
+    private const val KEY_POPUP_SIZE = "popup_size"
+    const val DEFAULT_POPUP_SIZE = "medium"
+    private val MAP_STYLE_KEYS = setOf("osm", "dark", "light", "topo", "satellite")
+    private val POPUP_SIZES = setOf("small", "medium", "large")
+
+    private const val KEY_SAVED_ROUTES = "saved_routes_json"
+    private const val KEY_RECENT_ROUTES = "recent_routes_json"
+    private const val KEY_RECENT_COORDS = "recent_coords_json"
+    private const val KEY_ROUTE_SPEED_KMH = "route_speed_kmh"
+    private const val MAX_RECENT_ROUTES = 20
+    private const val MAX_RECENT_COORDS = 50
+    private const val DEFAULT_ROUTE_SPEED_KMH = 30
+    const val ROUTE_PROFILE_FOOT = "foot"
+    const val ROUTE_PROFILE_CAR = "car"
+
+    // Handoff from HistoryActivity to MainActivity for loading a route.
+    @Volatile
+    var pendingRoute: SavedRoute? = null
 
     private val listeners = CopyOnWriteArraySet<(MockStatus) -> Unit>()
 
@@ -93,19 +128,34 @@ object MockLocationState {
             .apply()
     }
 
+    fun loadMapStyle(context: Context): String {
+        val style = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_MAP_STYLE, DEFAULT_MAP_STYLE) ?: DEFAULT_MAP_STYLE
+        return if (style in MAP_STYLE_KEYS) style else DEFAULT_MAP_STYLE
+    }
+
+    fun saveMapStyle(context: Context, style: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_MAP_STYLE, style)
+            .apply()
+    }
+
+    fun loadPopupSize(context: Context): String {
+        val size = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_POPUP_SIZE, DEFAULT_POPUP_SIZE) ?: DEFAULT_POPUP_SIZE
+        return if (size in POPUP_SIZES) size else DEFAULT_POPUP_SIZE
+    }
+
+    fun savePopupSize(context: Context, size: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_POPUP_SIZE, size)
+            .apply()
+    }
+
     fun loadFavorites(context: Context): MutableList<FavoritePlace> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(KEY_SEEDED, false)) {
-            val defaults = mutableListOf(
-                FavoritePlace("Tokyo Tower", 35.6586, 139.7454),
-                FavoritePlace("Times Square", 40.7580, -73.9855),
-                FavoritePlace("Big Ben", 51.5007, -0.1246)
-            )
-            saveFavorites(context, defaults)
-            prefs.edit().putBoolean(KEY_SEEDED, true).apply()
-            return defaults
-        }
-
         val raw = prefs.getString(KEY_FAVORITES, null) ?: return mutableListOf()
         val result = mutableListOf<FavoritePlace>()
         try {
@@ -119,7 +169,8 @@ object MockLocationState {
                     result.add(FavoritePlace(name, lat, lng))
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("Failed to parse saved favorites", e, tag = "MockLocationState")
             return mutableListOf()
         }
         return result
@@ -138,6 +189,166 @@ object MockLocationState {
             .edit()
             .putString(KEY_FAVORITES, array.toString())
             .apply()
+    }
+
+    fun loadSavedRoutes(context: Context): MutableList<SavedRoute> =
+        loadRouteList(context, KEY_SAVED_ROUTES)
+
+    fun saveSavedRoutes(context: Context, routes: List<SavedRoute>) {
+        writeRouteList(context, KEY_SAVED_ROUTES, routes)
+    }
+
+    fun loadRecentRoutes(context: Context): MutableList<SavedRoute> =
+        loadRouteList(context, KEY_RECENT_ROUTES)
+
+    fun saveRecentRoutes(context: Context, routes: List<SavedRoute>) {
+        writeRouteList(context, KEY_RECENT_ROUTES, routes.take(MAX_RECENT_ROUTES))
+    }
+
+    fun addRecentRoute(context: Context, route: SavedRoute) {
+        val entry = route.copy(createdAt = System.currentTimeMillis())
+        val list = loadRecentRoutes(context)
+        list.removeAll {
+            it.profile == entry.profile &&
+                it.waypoints == entry.waypoints &&
+                it.points == entry.points &&
+                it.speedKmh == entry.speedKmh
+        }
+        list.add(0, entry)
+        saveRecentRoutes(context, list)
+    }
+
+    fun loadRecentCoordinates(context: Context): MutableList<RecentCoordinate> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_RECENT_COORDS, null) ?: return mutableListOf()
+        val result = mutableListOf<RecentCoordinate>()
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val name = obj.optString("name").trim()
+                val lat = obj.optDouble("lat", Double.NaN)
+                val lng = obj.optDouble("lng", Double.NaN)
+                val ts = obj.optLong("ts", 0L)
+                if (isValidCoordinate(lat, lng)) {
+                    result.add(RecentCoordinate(name, lat, lng, ts))
+                }
+            }
+        } catch (e: Exception) {
+            AppLog.warn("Failed to parse recent coordinates", e, tag = "MockLocationState")
+            return mutableListOf()
+        }
+        return result
+    }
+
+    fun saveRecentCoordinates(context: Context, coordinates: List<RecentCoordinate>) {
+        val array = JSONArray()
+        for (coord in coordinates.take(MAX_RECENT_COORDS)) {
+            val obj = JSONObject()
+                .put("name", coord.name)
+                .put("lat", coord.latitude)
+                .put("lng", coord.longitude)
+                .put("ts", coord.timestamp)
+            array.put(obj)
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_RECENT_COORDS, array.toString())
+            .apply()
+    }
+
+    fun recordRecentCoordinate(context: Context, name: String, lat: Double, lng: Double) {
+        if (!isValidCoordinate(lat, lng)) return
+        val list = loadRecentCoordinates(context)
+        list.removeAll { sameCoordinate(it.latitude, it.longitude, lat, lng) }
+        list.add(0, RecentCoordinate(name, lat, lng, System.currentTimeMillis()))
+        saveRecentCoordinates(context, list)
+    }
+
+    fun loadRouteSpeedKmh(context: Context): Int {
+        val value = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_ROUTE_SPEED_KMH, DEFAULT_ROUTE_SPEED_KMH)
+        return if (value in 1..500) value else DEFAULT_ROUTE_SPEED_KMH
+    }
+
+    fun saveRouteSpeedKmh(context: Context, kmh: Int) {
+        if (kmh !in 1..500) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_ROUTE_SPEED_KMH, kmh)
+            .apply()
+    }
+
+    private fun sameCoordinate(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Boolean {
+        return kotlin.math.abs(lat1 - lat2) < 1e-5 && kotlin.math.abs(lng1 - lng2) < 1e-5
+    }
+
+    private fun loadRouteList(context: Context, key: String): MutableList<SavedRoute> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(key, null) ?: return mutableListOf()
+        val result = mutableListOf<SavedRoute>()
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                routeFromJson(obj)?.let { result.add(it) }
+            }
+        } catch (e: Exception) {
+            AppLog.warn("Failed to parse saved routes", e, tag = "MockLocationState")
+            return mutableListOf()
+        }
+        return result
+    }
+
+    private fun writeRouteList(context: Context, key: String, routes: List<SavedRoute>) {
+        val array = JSONArray()
+        for (route in routes) {
+            array.put(routeToJson(route))
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(key, array.toString())
+            .apply()
+    }
+
+    private fun routeToJson(route: SavedRoute): JSONObject = JSONObject()
+        .put("name", route.name)
+        .put("profile", route.profile)
+        .put("speedKmh", route.speedKmh)
+        .put("createdAt", route.createdAt)
+        .put("waypoints", pointsToJson(route.waypoints))
+        .put("points", pointsToJson(route.points))
+
+    private fun routeFromJson(obj: JSONObject): SavedRoute? {
+        val name = obj.optString("name").trim()
+        val profile = obj.optString("profile", ROUTE_PROFILE_CAR).ifEmpty { ROUTE_PROFILE_CAR }
+        val speedKmh = obj.optInt("speedKmh", DEFAULT_ROUTE_SPEED_KMH).coerceIn(1, 500)
+        val createdAt = obj.optLong("createdAt", 0L)
+        val waypoints = pointsFromJson(obj.optJSONArray("waypoints"))
+        val points = pointsFromJson(obj.optJSONArray("points"))
+        if (waypoints.size < 2) return null
+        val geometry = if (points.size >= 2) points else waypoints
+        return SavedRoute(name, profile, waypoints, geometry, speedKmh, createdAt)
+    }
+
+    private fun pointsToJson(points: List<GeoPoint>): JSONArray {
+        val array = JSONArray()
+        for (point in points) {
+            array.put(JSONArray().put(point.latitude).put(point.longitude))
+        }
+        return array
+    }
+
+    private fun pointsFromJson(array: JSONArray?): List<GeoPoint> {
+        if (array == null) return emptyList()
+        val result = mutableListOf<GeoPoint>()
+        for (i in 0 until array.length()) {
+            val pair = array.optJSONArray(i) ?: continue
+            val lat = pair.optDouble(0, Double.NaN)
+            val lng = pair.optDouble(1, Double.NaN)
+            if (isValidCoordinate(lat, lng)) result.add(GeoPoint(lat, lng))
+        }
+        return result
     }
 
     fun isValidCoordinate(lat: Double, lng: Double): Boolean {

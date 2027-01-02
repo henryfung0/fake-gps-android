@@ -22,9 +22,9 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Process
 import android.os.SystemClock
-import android.util.Log
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
+import org.json.JSONArray
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.random.Random
@@ -33,12 +33,15 @@ class MockLocationService : Service() {
 
     companion object {
         const val ACTION_START = "com.example.fakegps.ACTION_START"
+        const val ACTION_START_ROUTE = "com.example.fakegps.ACTION_START_ROUTE"
         const val ACTION_UPDATE = "com.example.fakegps.ACTION_UPDATE"
         const val ACTION_STOP = "com.example.fakegps.ACTION_STOP"
 
         const val EXTRA_LAT = "extra_lat"
         const val EXTRA_LNG = "extra_lng"
         const val EXTRA_JITTER = "extra_jitter"
+        const val EXTRA_ROUTE_POINTS = "extra_route_points"
+        const val EXTRA_ROUTE_SPEED_MPS = "extra_route_speed_mps"
 
         private const val TAG = "MockLocationService"
         private const val CHANNEL_ID = "mock_location_channel"
@@ -47,6 +50,7 @@ class MockLocationService : Service() {
         private const val DEFAULT_ACCURACY_METERS = 3.0f
         private const val DEFAULT_ALTITUDE_METERS = 15.0
         private const val FLP_PROVIDER_NAME = "fused"
+        private const val DEFAULT_ROUTE_SPEED_MPS = 15.0
 
         private fun providerNames(): List<String> {
             val providers = mutableListOf(
@@ -90,6 +94,33 @@ class MockLocationService : Service() {
             }
             context.startService(intent)
         }
+
+        fun startRoute(
+            context: Context,
+            points: List<GeoPoint>,
+            speedKmh: Int,
+            jitter: Boolean
+        ) {
+            if (points.size < 2) return
+            val array = JSONArray()
+            for (point in points) {
+                array.put(JSONArray().put(point.latitude).put(point.longitude))
+            }
+            val start = points.first()
+            val intent = Intent(context, MockLocationService::class.java).apply {
+                action = ACTION_START_ROUTE
+                putExtra(EXTRA_LAT, start.latitude)
+                putExtra(EXTRA_LNG, start.longitude)
+                putExtra(EXTRA_JITTER, jitter)
+                putExtra(EXTRA_ROUTE_POINTS, array.toString())
+                putExtra(EXTRA_ROUTE_SPEED_MPS, speedKmh.coerceAtLeast(1) / 3.6)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
     }
 
     private lateinit var locationManager: LocationManager
@@ -123,6 +154,30 @@ class MockLocationService : Service() {
     @Volatile
     private var running: Boolean = false
 
+    @Volatile
+    private var routeActive: Boolean = false
+
+    @Volatile
+    private var routePoints: List<GeoPoint> = emptyList()
+
+    @Volatile
+    private var routeCumulativeMeters: DoubleArray = DoubleArray(0)
+
+    @Volatile
+    private var routeTotalMeters: Double = 0.0
+
+    @Volatile
+    private var routeSpeedMps: Double = DEFAULT_ROUTE_SPEED_MPS
+
+    @Volatile
+    private var routeStartMs: Long = 0L
+
+    @Volatile
+    private var currentSpeedMps: Float = 0f
+
+    @Volatile
+    private var currentBearingDeg: Float = 0f
+
     private val pushRunnable = object : Runnable {
         override fun run() {
             if (!running) return
@@ -155,6 +210,7 @@ class MockLocationService : Service() {
                     return START_NOT_STICKY
                 }
                 applyExtras(intent)
+                routeActive = false
                 notificationManager.notify(NOTIFICATION_ID, buildNotification())
                 workerHandler?.removeCallbacks(pushRunnable)
                 workerHandler?.post(pushRunnable)
@@ -164,8 +220,38 @@ class MockLocationService : Service() {
                         latitude = targetLat,
                         longitude = targetLng,
                         jitterEnabled = jitterEnabled,
-                        errorMessage = null
+                        errorResId = null
                     )
+                }
+                return START_STICKY
+            }
+
+            ACTION_START_ROUTE -> {
+                applyExtras(intent)
+                val parsed = parseRoutePoints(intent.getStringExtra(EXTRA_ROUTE_POINTS))
+                val requestedSpeed = intent.getDoubleExtra(EXTRA_ROUTE_SPEED_MPS, DEFAULT_ROUTE_SPEED_MPS)
+                val speed = if (requestedSpeed.isFinite() && requestedSpeed > 0.0) {
+                    requestedSpeed.coerceIn(0.5, 500.0 / 3.6)
+                } else {
+                    DEFAULT_ROUTE_SPEED_MPS
+                }
+                val cumulative = if (parsed.size >= 2) buildRouteCumulative(parsed) else DoubleArray(0)
+                if (parsed.size >= 2 && cumulative.last() > 0.0) {
+                    routePoints = parsed
+                    routeCumulativeMeters = cumulative
+                    routeTotalMeters = cumulative.last()
+                    routeSpeedMps = speed
+                    routeStartMs = SystemClock.elapsedRealtime()
+                    routeActive = true
+                } else {
+                    routeActive = false
+                }
+
+                startForegroundWithType(buildNotification())
+
+                if (!startMocking()) {
+                    stopSelf()
+                    return START_NOT_STICKY
                 }
                 return START_STICKY
             }
@@ -179,6 +265,7 @@ class MockLocationService : Service() {
                     targetLng = saved.longitude
                     jitterEnabled = MockLocationState.loadJitterEnabled(this)
                 }
+                routeActive = false
 
                 startForegroundWithType(buildNotification())
 
@@ -218,13 +305,14 @@ class MockLocationService : Service() {
 
         running = true
         enableFlpMockMode()
+        AppLog.info("Mocking started (providers=${activeProviders.joinToString()}, jitter=$jitterEnabled)", tag = TAG)
         MockLocationState.update {
             it.copy(
                 isRunning = true,
                 latitude = targetLat,
                 longitude = targetLng,
                 jitterEnabled = jitterEnabled,
-                errorMessage = null
+                errorResId = null
             )
         }
 
@@ -239,7 +327,16 @@ class MockLocationService : Service() {
     }
 
     private fun stopMocking() {
+        if (running) {
+            AppLog.info("Mocking stopped", tag = TAG)
+        }
         running = false
+        routeActive = false
+        routePoints = emptyList()
+        routeCumulativeMeters = DoubleArray(0)
+        routeTotalMeters = 0.0
+        currentSpeedMps = 0f
+        currentBearingDeg = 0f
         disableFlpMockMode()
         workerHandler?.removeCallbacks(pushRunnable)
         workerThread?.quitSafely()
@@ -278,15 +375,17 @@ class MockLocationService : Service() {
                 )
             }
             mode == AppOpsManager.MODE_ALLOWED
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("AppOps mock location check failed", e, tag = TAG)
             false
         }
     }
 
     private fun setupTestProviders(): Boolean {
         if (!isMockLocationAllowed()) {
+            AppLog.error("Mock location not enabled for app", tag = TAG)
             MockLocationState.update {
-                it.copy(isRunning = false, errorMessage = getString(R.string.error_mock_not_enabled))
+                it.copy(isRunning = false, errorResId = R.string.error_mock_not_enabled)
             }
             return false
         }
@@ -315,13 +414,18 @@ class MockLocationService : Service() {
         }
 
         if (!registeredAny) {
-            val message = if (securityError || !isMockLocationAllowed()) {
-                getString(R.string.error_mock_not_enabled)
+            val blocked = securityError || !isMockLocationAllowed()
+            AppLog.error(
+                "Failed to register mock providers: ${if (blocked) "mock_not_enabled" else "no_provider"}",
+                tag = TAG
+            )
+            val messageRes = if (blocked) {
+                R.string.error_mock_not_enabled
             } else {
-                getString(R.string.error_no_provider)
+                R.string.error_no_provider
             }
             MockLocationState.update {
-                it.copy(isRunning = false, errorMessage = message)
+                it.copy(isRunning = false, errorResId = messageRes)
             }
             return false
         }
@@ -381,7 +485,7 @@ class MockLocationService : Service() {
                 fusedClient = it
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Fused Location Provider unavailable", e)
+            AppLog.error("Fused Location Provider unavailable", e, tag = TAG)
             null
         }
     }
@@ -390,7 +494,7 @@ class MockLocationService : Service() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
         ) {
-            Log.w(TAG, "FLP mock mode skipped: location permission not granted")
+            AppLog.warn("FLP mock mode skipped: location permission not granted", tag = TAG)
             return
         }
         val client = fusedClientOrNull() ?: return
@@ -402,6 +506,7 @@ class MockLocationService : Service() {
                 .addOnSuccessListener {
                     if (running) {
                         flpMockModeEnabled = true
+                        AppLog.info("FLP mock mode enabled", tag = TAG)
                     } else {
                         // Mocking stopped before mock mode was confirmed; clear it again.
                         flpMockModeRequested = false
@@ -411,11 +516,11 @@ class MockLocationService : Service() {
                 }
                 .addOnFailureListener { e ->
                     flpMockModeRequested = false
-                    Log.w(TAG, "FLP setMockMode(true) failed", e)
+                    AppLog.error("FLP setMockMode(true) failed", e, tag = TAG)
                 }
         } catch (e: Exception) {
             flpMockModeRequested = false
-            Log.w(TAG, "FLP setMockMode(true) failed", e)
+            AppLog.error("FLP setMockMode(true) failed", e, tag = TAG)
         }
     }
 
@@ -440,15 +545,107 @@ class MockLocationService : Service() {
         }
         try {
             client.setMockMode(false)
-                .addOnFailureListener { e -> Log.w(TAG, "FLP setMockMode(false) failed", e) }
+                .addOnFailureListener { e -> AppLog.warn("FLP setMockMode(false) failed", e, tag = TAG) }
         } catch (e: Exception) {
-            Log.w(TAG, "FLP setMockMode(false) failed", e)
+            AppLog.warn("FLP setMockMode(false) failed", e, tag = TAG)
         }
+    }
+
+    private fun parseRoutePoints(raw: String?): List<GeoPoint> {
+        if (raw.isNullOrEmpty()) return emptyList()
+        val result = mutableListOf<GeoPoint>()
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val pair = array.optJSONArray(i) ?: continue
+                val lat = pair.optDouble(0, Double.NaN)
+                val lng = pair.optDouble(1, Double.NaN)
+                if (MockLocationState.isValidCoordinate(lat, lng)) {
+                    result.add(GeoPoint(lat, lng))
+                }
+            }
+        } catch (e: Exception) {
+            AppLog.warn("Failed to parse route points", e, tag = TAG)
+        }
+        return result
+    }
+
+    private fun buildRouteCumulative(points: List<GeoPoint>): DoubleArray {
+        val cumulative = DoubleArray(points.size)
+        for (i in 1 until points.size) {
+            cumulative[i] = cumulative[i - 1] + haversineMeters(
+                points[i - 1].latitude, points[i - 1].longitude,
+                points[i].latitude, points[i].longitude
+            )
+        }
+        return cumulative
+    }
+
+    private fun haversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val earthRadius = 6_371_000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2)
+        val c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(max(0.0, 1 - a)))
+        return earthRadius * c
+    }
+
+    private fun bearingDegrees(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Float {
+        val phi1 = Math.toRadians(lat1)
+        val phi2 = Math.toRadians(lat2)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val y = Math.sin(dLng) * Math.cos(phi2)
+        val x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLng)
+        val deg = Math.toDegrees(Math.atan2(y, x))
+        return (((deg % 360.0) + 360.0) % 360.0).toFloat()
     }
 
     private fun pushMockLocation(): Boolean {
         val now = System.currentTimeMillis()
         val elapsedNanos = SystemClock.elapsedRealtimeNanos()
+
+        if (routeActive) {
+            val points = routePoints
+            val cumulative = routeCumulativeMeters
+            if (points.size < 2 || cumulative.size != points.size || routeTotalMeters <= 0.0) {
+                routeActive = false
+                currentSpeedMps = 0f
+                currentBearingDeg = 0f
+            } else {
+                val elapsedSec = (SystemClock.elapsedRealtime() - routeStartMs).coerceAtLeast(0L) / 1000.0
+                val traveled = elapsedSec * routeSpeedMps
+                if (traveled >= routeTotalMeters) {
+                    val last = points.last()
+                    targetLat = last.latitude
+                    targetLng = last.longitude
+                    routeActive = false
+                    currentSpeedMps = 0f
+                    AppLog.info("Route finished", tag = TAG)
+                } else {
+                    var index = 1
+                    while (index < cumulative.size - 1 && cumulative[index] < traveled) index++
+                    val segmentStart = cumulative[index - 1]
+                    val segmentDistance = cumulative[index] - segmentStart
+                    val fraction = if (segmentDistance > 0.0) {
+                        ((traveled - segmentStart) / segmentDistance).coerceIn(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                    val from = points[index - 1]
+                    val to = points[index]
+                    targetLat = from.latitude + (to.latitude - from.latitude) * fraction
+                    targetLng = from.longitude + (to.longitude - from.longitude) * fraction
+                    currentSpeedMps = routeSpeedMps.toFloat()
+                    currentBearingDeg = bearingDegrees(from.latitude, from.longitude, to.latitude, to.longitude)
+                }
+                MockLocationState.update { it.copy(latitude = targetLat, longitude = targetLng) }
+            }
+        } else {
+            currentSpeedMps = 0f
+            currentBearingDeg = 0f
+        }
 
         var lat = targetLat
         var lng = targetLng
@@ -472,8 +669,8 @@ class MockLocationService : Service() {
                 } else {
                     10.0f
                 }
-                speed = 0.0f
-                bearing = 0.0f
+                speed = currentSpeedMps
+                bearing = currentBearingDeg
                 time = now
                 elapsedRealtimeNanos = elapsedNanos
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -486,9 +683,10 @@ class MockLocationService : Service() {
             try {
                 locationManager.setTestProviderLocation(provider, location)
                 pushedAny = true
-            } catch (_: SecurityException) {
+            } catch (e: SecurityException) {
+                AppLog.error("setTestProviderLocation rejected", e, tag = TAG)
                 MockLocationState.update {
-                    it.copy(isRunning = false, errorMessage = getString(R.string.error_mock_not_enabled))
+                    it.copy(isRunning = false, errorResId = R.string.error_mock_not_enabled)
                 }
                 running = false
                 stopSelf()
@@ -499,13 +697,18 @@ class MockLocationService : Service() {
         }
 
         if (!pushedAny) {
-            val msg = if (!isMockLocationAllowed()) {
-                getString(R.string.error_mock_not_enabled)
+            val blocked = !isMockLocationAllowed()
+            AppLog.error(
+                "No provider accepted mock location: ${if (blocked) "mock_not_enabled" else "no_provider"}",
+                tag = TAG
+            )
+            val msgRes = if (blocked) {
+                R.string.error_mock_not_enabled
             } else {
-                getString(R.string.error_no_provider)
+                R.string.error_no_provider
             }
             MockLocationState.update {
-                it.copy(isRunning = false, errorMessage = msg)
+                it.copy(isRunning = false, errorResId = msgRes)
             }
             running = false
             stopSelf()
@@ -529,8 +732,8 @@ class MockLocationService : Service() {
             longitude = lng
             altitude = DEFAULT_ALTITUDE_METERS
             accuracy = DEFAULT_ACCURACY_METERS
-            speed = 0.0f
-            bearing = 0.0f
+            speed = currentSpeedMps
+            bearing = currentBearingDeg
             time = now
             elapsedRealtimeNanos = elapsedNanos
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -545,13 +748,13 @@ class MockLocationService : Service() {
                 .addOnFailureListener { e ->
                     if (!flpPushFailureLogged) {
                         flpPushFailureLogged = true
-                        Log.w(TAG, "FLP setMockLocation failed", e)
+                        AppLog.error("FLP setMockLocation failed", e, tag = TAG)
                     }
                 }
         } catch (e: Exception) {
             if (!flpPushFailureLogged) {
                 flpPushFailureLogged = true
-                Log.w(TAG, "FLP setMockLocation failed", e)
+                AppLog.error("FLP setMockLocation failed", e, tag = TAG)
             }
         }
     }
@@ -568,14 +771,19 @@ class MockLocationService : Service() {
         }
     }
 
+    private fun locString(resId: Int, vararg args: Any): String {
+        val ctx = Loc.wrap(this)
+        return if (args.isEmpty()) ctx.getString(resId) else ctx.getString(resId, *args)
+    }
+
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                getString(R.string.notification_channel_name),
+                locString(R.string.notification_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = getString(R.string.notification_channel_desc)
+                description = locString(R.string.notification_channel_desc)
                 setShowBadge(false)
             }
             notificationManager.createNotificationChannel(channel)
@@ -583,6 +791,7 @@ class MockLocationService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        createNotificationChannel()
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -603,7 +812,7 @@ class MockLocationService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val content = getString(
+        val content = locString(
             R.string.notification_text,
             MockLocationState.formatCoord(targetLat),
             MockLocationState.formatCoord(targetLng)
@@ -618,13 +827,13 @@ class MockLocationService : Service() {
 
         val stopAction = Notification.Action.Builder(
             Icon.createWithResource(this, android.R.drawable.ic_media_pause),
-            getString(R.string.action_stop),
+            locString(R.string.action_stop),
             stopPending
         ).build()
 
         return builder
             .setSmallIcon(R.drawable.ic_pin)
-            .setContentTitle(getString(R.string.notification_title))
+            .setContentTitle(locString(R.string.notification_title))
             .setContentText(content)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
