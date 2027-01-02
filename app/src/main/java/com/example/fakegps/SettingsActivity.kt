@@ -1297,6 +1297,7 @@ class SettingsActivity : Activity() {
     private lateinit var joystickIconPreviewContainer: LinearLayout
     private lateinit var joystickPanelPreviewContainer: LinearLayout
     private lateinit var joystickIconSizeLabel: TextView
+    private lateinit var joystickPanelSizeLabel: TextView
     private val joystickIconButtons = mutableMapOf<String, Button>()
     private lateinit var joystickEnabledCheck: CheckBox
 
@@ -1395,6 +1396,39 @@ class SettingsActivity : Activity() {
             ).apply { topMargin = dp(10) }
         }
         content.addView(joystickPanelPreviewContainer)
+
+        // Panel size with - / + buttons.
+        joystickHeading(content, R.string.settings_joystick_panel_size)
+        val panelSizeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        fun panelSizeButton(label: String, delta: Int) = Button(this).apply {
+            text = label
+            textSize = 20f
+            minWidth = 0
+            minimumWidth = 0
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(48))
+            setOnClickListener {
+                val next = MockLocationState.loadJoystickPanelSizeDp(this@SettingsActivity) + delta
+                MockLocationState.saveJoystickPanelSizeDp(this@SettingsActivity, next)
+                buildJoystickPreviews()
+            }
+        }
+        panelSizeRow.addView(panelSizeButton("−", -10))
+        joystickPanelSizeLabel = TextView(this).apply {
+            textSize = 16f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(getColor(R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        panelSizeRow.addView(joystickPanelSizeLabel)
+        panelSizeRow.addView(panelSizeButton("+", 10))
+        content.addView(panelSizeRow)
         buildJoystickPreviews()
 
         joystickEnabledCheck = CheckBox(this).apply {
@@ -1455,6 +1489,10 @@ class SettingsActivity : Activity() {
         if (::joystickIconSizeLabel.isInitialized) {
             joystickIconSizeLabel.text =
                 "${MockLocationState.loadJoystickIconSizeDp(this)} dp"
+        }
+        if (::joystickPanelSizeLabel.isInitialized) {
+            joystickPanelSizeLabel.text =
+                "${MockLocationState.loadJoystickPanelSizeDp(this)} dp"
         }
         if (::joystickPanelPreviewContainer.isInitialized) {
             joystickPanelPreviewContainer.removeAllViews()

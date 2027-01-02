@@ -89,7 +89,7 @@ class JoystickOverlay(
                 gravity = Gravity.CENTER_HORIZONTAL
             }
             wrap.addView(overlay.buildPanel(), LinearLayout.LayoutParams(
-                overlay.dp(250), LinearLayout.LayoutParams.WRAP_CONTENT
+                overlay.dp(MockLocationState.loadJoystickPanelSizeDp(context)), LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { gravity = Gravity.CENTER_HORIZONTAL })
             disableChildren(wrap)
             return wrap
@@ -213,7 +213,7 @@ class JoystickOverlay(
     private fun showPanel() {
         val frame = root ?: return
         expanded = true
-        clampToScreen(dp(250))
+        clampToScreen(dp(MockLocationState.loadJoystickPanelSizeDp(context)))
         frame.removeAllViews()
         frame.addView(buildPanel())
     }
@@ -279,7 +279,10 @@ class JoystickOverlay(
         }
         if (show("pad")) panel.addView(
             joystick,
-            LinearLayout.LayoutParams(dp(190), dp(190)).apply {
+            LinearLayout.LayoutParams(
+                dp(MockLocationState.loadJoystickPanelSizeDp(context) - 60),
+                dp(MockLocationState.loadJoystickPanelSizeDp(context) - 60)
+            ).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
             }
         )
@@ -360,7 +363,7 @@ class JoystickOverlay(
         val current = currentFavorite(favorites)
         val undo = loadCollectedUndo()
 
-        if (show("favorites") || show("stop")) {
+        if (show("favorites")) {
             val actionRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
             }
@@ -371,19 +374,8 @@ class JoystickOverlay(
                     background = rounded(BLUE)
                     layoutParams = LinearLayout.LayoutParams(
                         0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-                    ).apply { marginEnd = dp(8) }
-                    setOnClickListener { showFavorites() }
-                })
-            }
-            if (show("stop")) {
-                actionRow.addView(Button(context).apply {
-                    text = "⏹ ${loc.getString(R.string.overlay_stop)}"
-                    setTextColor(TEXT_MAIN)
-                    background = rounded(Color.parseColor("#C62828"))
-                    layoutParams = LinearLayout.LayoutParams(
-                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
                     )
-                    setOnClickListener { callbacks.onStop() }
+                    setOnClickListener { showFavorites() }
                 })
             }
             panel.addView(actionRow)
@@ -457,6 +449,20 @@ class JoystickOverlay(
             setOnClickListener { callbacks.onOpenApp() }
         }
         if (show("open_app")) panel.addView(openApp)
+
+        // Red Stop always at the very bottom of the panel.
+        if (show("stop")) {
+            panel.addView(Button(context).apply {
+                text = "⏹ ${loc.getString(R.string.overlay_stop)}"
+                setTextColor(TEXT_MAIN)
+                background = rounded(Color.parseColor("#C62828"))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
+                setOnClickListener { callbacks.onStop() }
+            })
+        }
         return panel
     }
 

@@ -317,6 +317,16 @@ object MockLocationState {
             .edit().putInt("joystick_icon_size_dp", sizeDp.coerceIn(40, 96)).apply()
     }
 
+    /** Joystick panel width in dp (Settings -> Joystick +/-). */
+    fun loadJoystickPanelSizeDp(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt("joystick_panel_size_dp", 250).coerceIn(200, 340)
+
+    fun saveJoystickPanelSizeDp(context: Context, sizeDp: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt("joystick_panel_size_dp", sizeDp.coerceIn(200, 340)).apply()
+    }
+
     fun loadJoystickShow(context: Context, key: String): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean("joystick_show_$key", true)
