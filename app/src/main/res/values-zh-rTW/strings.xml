@@ -200,6 +200,9 @@
     <string name="action_favorites">收藏</string>
     <string name="label_favorite_filter">★ 收藏</string>
     <string name="label_not_interested_filter">☆ 不感興趣</string>
+    <string name="action_undo">復原</string>
+    <string name="action_not_interested">🚫 不感興趣</string>
+    <string name="undo_bar_not_interested_count">🚫 不感興趣 (%1$d)</string>
     <string name="label_rest_filter">⚪ 其他</string>
     <string name="toast_favorite_removed">已移除收藏</string>
     <string name="no_favorites">尚未有收藏</string>

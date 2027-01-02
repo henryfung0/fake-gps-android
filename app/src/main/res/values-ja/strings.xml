@@ -83,6 +83,8 @@
     <string name="action_undo_not_interested">興味なしを取り消す</string>
     <string name="toast_not_interested">🚫 興味なし — もう一度ドラッグか取り消しで戻ります</string>
     <string name="toast_undo_not_interested">戻しました</string>
+    <string name="action_undo">元に戻す</string>
+    <string name="undo_bar_not_interested_count">🚫 興味なし (%1$d)</string>
     <string name="menu_timezone">🕐 タイムゾーン</string>
     <string name="menu_order">並び順</string>
     <string name="menu_columns">列数</string>

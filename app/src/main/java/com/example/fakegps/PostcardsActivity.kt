@@ -172,6 +172,14 @@ class PostcardsActivity : Activity() {
     private lateinit var mapTabBtn: Button
     private lateinit var postcardsTabBtn: Button
     private lateinit var settingsTabBtn: Button
+    // Undo bar shown ~15s after marking Not interested (custom view;
+    // no Material dependency in this app). Quick successive marks
+    // accumulate in pendingUndoNiIds and Undo reverts them all.
+    private lateinit var undoBar: LinearLayout
+    private lateinit var undoBarText: TextView
+    private val pendingUndoNiIds = linkedSetOf<String>()
+    private val undoHandler = Handler(Looper.getMainLooper())
+    private val undoHideRunnable = Runnable { hideUndoBar() }
     private var sources: List<String> = emptyList()
     private var offsets: List<String> = emptyList()
 
@@ -304,6 +312,7 @@ class PostcardsActivity : Activity() {
     }
 
     override fun onDestroy() {
+        undoHandler.removeCallbacks(undoHideRunnable)
         imageExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -483,21 +492,75 @@ class PostcardsActivity : Activity() {
     private fun isNotInterested(card: Postcard): Boolean = (niTs[card.id] ?: 0L) > 0L
 
     /** Drag left/right (or dialog button) toggles Not interested. Nothing
-     *  is deleted; dragging again / Undo brings the card back. */
+     *  is deleted; dragging again / Undo brings the card back. Marking
+     *  shows the bottom Undo bar for ~15 seconds (see showUndoBar). */
     private fun toggleNotInterested(card: Postcard) {
         val now = System.currentTimeMillis()
         val marking = !isNotInterested(card)
         niTs[card.id] = if (marking) now else -now
-        Toast.makeText(
-            this,
-            if (marking) R.string.toast_not_interested
-            else R.string.toast_undo_not_interested,
-            Toast.LENGTH_SHORT
-        ).show()
         persistLocal()
         schedulePush()
         updateSettingsUi()
         applyFilters()
+        if (marking) {
+            showUndoBar(card.id)
+        } else {
+            // Brought back by hand: it no longer needs the Undo bar.
+            pendingUndoNiIds.remove(card.id)
+            if (pendingUndoNiIds.isEmpty()) hideUndoBar() else showUndoBar(null)
+            Toast.makeText(
+                this, R.string.toast_undo_not_interested, Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    /** Show/refresh the bottom "🚫 Not interested [Undo]" bar. Each new
+     *  mark adds its card to the pending set and resets the 15s timer,
+     *  so several quick drags are undone together with one tap. */
+    private fun showUndoBar(newCardId: String?) {
+        if (newCardId != null) pendingUndoNiIds.add(newCardId)
+        if (!::undoBar.isInitialized || pendingUndoNiIds.isEmpty()) return
+        undoBarText.text = if (pendingUndoNiIds.size == 1) {
+            getString(R.string.action_not_interested)
+        } else {
+            getString(
+                R.string.undo_bar_not_interested_count, pendingUndoNiIds.size
+            )
+        }
+        undoBar.visibility = View.VISIBLE
+        undoHandler.removeCallbacks(undoHideRunnable)
+        undoHandler.postDelayed(undoHideRunnable, 15_000L)
+    }
+
+    private fun hideUndoBar() {
+        undoHandler.removeCallbacks(undoHideRunnable)
+        pendingUndoNiIds.clear()
+        if (::undoBar.isInitialized) undoBar.visibility = View.GONE
+    }
+
+    /** Undo every card marked in the current bar window, via the same
+     *  signed-timestamp un-mark as dragging it back (-ts, persisted
+     *  locally and pushed to Google sync), then refresh the grid. */
+    private fun undoNotInterested() {
+        val ids = pendingUndoNiIds.toList()
+        hideUndoBar()
+        val now = System.currentTimeMillis()
+        var changed = false
+        for (id in ids) {
+            val ts = niTs[id] ?: continue
+            if (ts <= 0L) continue
+            // -ts must win the largest-|ts| merge even within the same ms.
+            niTs[id] = -maxOf(now, ts + 1L)
+            changed = true
+        }
+        if (!changed) return
+        persistLocal()
+        schedulePush()
+        updateSettingsUi()
+        applyFilters()
+        Toast.makeText(
+            this, R.string.toast_undo_not_interested, Toast.LENGTH_SHORT
+        ).show()
     }
 
     /** One-time: turn existing Map-favorite stars into favTs (+1, so any
@@ -858,6 +921,66 @@ class PostcardsActivity : Activity() {
             })
         }
         root.addView(grid)
+
+        // Bottom Undo bar (hidden until a card is marked Not
+        // interested): overlays the grid's bottom edge, above where
+        // bottom tabs would sit; tabs are at the top in this app.
+        undoBarText = TextView(this).apply {
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+        }
+        val undoBtn = Button(this).apply {
+            text = getString(R.string.action_undo)
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.rgb(144, 202, 249))
+            isAllCaps = false
+            minHeight = 0
+            minWidth = 0
+            minimumWidth = 0
+            setBackgroundColor(Color.TRANSPARENT)
+            setPadding(dp(16), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener { undoNotInterested() }
+        }
+        undoBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.argb(242, 33, 33, 33))
+                setStroke(dp(1), Color.rgb(97, 97, 97))
+            }
+            setPadding(dp(16), dp(6), dp(8), dp(6))
+            elevation = dp(6).toFloat()
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            ).apply {
+                leftMargin = dp(12); rightMargin = dp(12)
+                bottomMargin = dp(12)
+            }
+            addView(undoBarText)
+            addView(undoBtn)
+        }
+        val outer = FrameLayout(this).apply {
+            addView(
+                root,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            addView(undoBar)
+        }
         grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 if (dy <= 0) return
@@ -870,7 +993,7 @@ class PostcardsActivity : Activity() {
                 }
             }
         })
-        setContentView(root)
+        setContentView(outer)
 
         searchInput.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) { applyFilters() }
