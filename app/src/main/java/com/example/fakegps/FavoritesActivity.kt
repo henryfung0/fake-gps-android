@@ -17,6 +17,8 @@ import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
+import android.graphics.Outline
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -292,6 +294,22 @@ class FavoritesActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        val spotIconMode = getFavSpotIconMode()
+        // Background mode: spot tint + repeating spot icons behind the
+        // whole name/coordinate box, like the website / Postcards page.
+        if (spotIconMode == 2) applySpotInfoBackground(info, card)
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        if (getFavShowCategoryIcon()) {
+            top.addView(iconChip(topicIcon(card.topic)))
+        }
+        if (spotIconMode == 1) {
+            top.addView(iconChip(spotIcon(card.spot)).apply {
+                (layoutParams as LinearLayout.LayoutParams).marginStart = px(4)
+            })
+        }
         val title = TextView(this).apply {
             text = card.name.ifEmpty {
                 PostcardsActivity.topicLabelFor(card.topic, Loc.currentLang(this@FavoritesActivity))
@@ -301,14 +319,18 @@ class FavoritesActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (getFavShowCategoryIcon() || spotIconMode == 1) marginStart = px(6)
+            }
         }
+        top.addView(title)
         val sub = TextView(this).apply {
             text = card.coord ?: getString(R.string.label_unknown_coordinate)
             textSize = 12f
             setTextColor(getColor(R.color.text_secondary))
             setPadding(0, px(2), 0, 0)
         }
-        info.addView(title)
+        info.addView(top)
         info.addView(sub)
         row.addView(info)
         val remove = Button(this).apply {
@@ -388,18 +410,17 @@ class FavoritesActivity : Activity() {
         if (card != null && showCategoryIcon) {
             top.addView(iconChip(topicIcon(card.topic)))
         }
-        if (card != null && spotIconMode != 0) {
-            val spotIconView = when (spotIconMode) {
-                1 -> iconChip(spotIcon(card.spot)) // left with icon
-                2 -> spotIconBackground(card) // background
-                else -> null
-            }
-            spotIconView?.let {
-                if (spotIconMode == 1) {
-                    (it.layoutParams as LinearLayout.LayoutParams).marginStart = px(4)
-                }
-                top.addView(it)
-            }
+        if (card != null && spotIconMode == 1) {
+            // Left mode: small spot icon chip beside the name.
+            top.addView(iconChip(spotIcon(card.spot)).apply {
+                (layoutParams as LinearLayout.LayoutParams).marginStart = px(4)
+            })
+        }
+        if (card != null && spotIconMode == 2) {
+            // Background mode: spot tint + repeating spot icons behind
+            // the whole name/coordinate box, like the website /
+            // Postcards page - not a separate icon box.
+            applySpotInfoBackground(info, card)
         }
         val name = TextView(this).apply {
             text = fav.name
@@ -409,7 +430,7 @@ class FavoritesActivity : Activity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (card != null && (showCategoryIcon || spotIconMode != 0)) marginStart = px(6)
+                if (card != null && (showCategoryIcon || spotIconMode == 1)) marginStart = px(6)
             }
         }
         top.addView(name)
@@ -571,23 +592,24 @@ class FavoritesActivity : Activity() {
         else -> emojiText("❓")
     }
 
-    private fun spotIconBackground(card: Postcard?): FrameLayout {
-        val spot = card?.spot?.let { if (it in SPOT_BG) it else "unknown" } ?: "unknown"
-        val box = FrameLayout(this).apply {
-            background = spotContentBackground(spot)
-            clipToOutline = true
-            layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply {
-                marginEnd = px(10)
+    /**
+     * Spot icon "background" display: the name/coordinate box gets the
+     * spot tint with the mushroom/flower/hidden/unknown icon repeating
+     * behind the text, same as the website card info area and the
+     * Postcards page content background.
+     */
+    private fun applySpotInfoBackground(info: LinearLayout, card: Postcard) {
+        val spot = if (card.spot in SPOT_BG) card.spot else "unknown"
+        info.background = spotContentBackground(spot)
+        info.setPadding(px(10), px(8), px(10), px(8))
+        info.clipToOutline = true
+        info.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(
+                    0, 0, view.width, view.height, px(10).toFloat()
+                )
             }
         }
-        val icon = spotIcon(spot)
-        icon.layoutParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.CENTER
-        )
-        box.addView(icon)
-        return box
     }
 
     private fun emojiText(emoji: String): TextView = TextView(this).apply {
