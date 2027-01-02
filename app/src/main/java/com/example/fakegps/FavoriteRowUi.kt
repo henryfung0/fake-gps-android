@@ -77,7 +77,8 @@ object FavoriteRowUi {
     private fun applySpotInfoBackground(context: Context, info: LinearLayout, card: Postcard) {
         val spot = if (card.spot in SPOT_BG) card.spot else "unknown"
         info.background = spotContentBackground(context, spot)
-        info.setPadding(context.dp(10), context.dp(8), context.dp(10), context.dp(8))
+        // Padding/height live in infoBox() for every mode, so switching
+        // to background never changes the row height.
         info.clipToOutline = true
         info.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -203,8 +204,13 @@ object FavoriteRowUi {
     ): LinearLayout {
         val info = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            // Same padding and fixed height in every spot mode (none /
+            // left chip / background) so the preview and favorite rows
+            // keep exactly the same height when the mode changes.
+            setPadding(context.dp(10), context.dp(8), context.dp(10), context.dp(8))
             layoutParams = LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                0, context.dp(52), 1f
             )
         }
         if (card != null && spotIconMode == 2) {
@@ -230,6 +236,8 @@ object FavoriteRowUi {
         TextView(context).apply {
             text = value
             textSize = 12f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             setTextColor(context.getColor(R.color.text_secondary))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
