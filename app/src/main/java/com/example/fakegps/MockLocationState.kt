@@ -65,6 +65,9 @@ object MockLocationState {
     const val LAUNCH_PAGE_POSTCARDS = "postcards"
     const val DEFAULT_LAUNCH_PAGE = LAUNCH_PAGE_MAP
     private val LAUNCH_PAGES = setOf(LAUNCH_PAGE_MAP, LAUNCH_PAGE_POSTCARDS)
+    private const val KEY_FAV_SHOW_POSTCARD_IMAGE = "fav_show_postcard_image"
+    private const val KEY_FAV_SHOW_CATEGORY_ICON = "fav_show_category_icon"
+    private const val KEY_FAV_SPOT_ICON_MODE = "fav_spot_icon_mode"
 
     private const val KEY_SAVED_ROUTES = "saved_routes_json"
     private const val KEY_RECENT_ROUTES = "recent_routes_json"
@@ -189,6 +192,44 @@ object MockLocationState {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_LAUNCH_PAGE, page)
+            .apply()
+    }
+
+    fun loadFavShowPostcardImage(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_FAV_SHOW_POSTCARD_IMAGE, true)
+    }
+
+    fun saveFavShowPostcardImage(context: Context, show: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_FAV_SHOW_POSTCARD_IMAGE, show)
+            .apply()
+    }
+
+    fun loadFavShowCategoryIcon(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_FAV_SHOW_CATEGORY_ICON, true)
+    }
+
+    fun saveFavShowCategoryIcon(context: Context, show: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_FAV_SHOW_CATEGORY_ICON, show)
+            .apply()
+    }
+
+    /** 0 = none, 1 = left, 2 = background (Settings Favorite sub-tab). */
+    fun loadFavSpotIconMode(context: Context): Int {
+        val mode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_FAV_SPOT_ICON_MODE, 1)
+        return if (mode in 0..2) mode else 1
+    }
+
+    fun saveFavSpotIconMode(context: Context, mode: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_FAV_SPOT_ICON_MODE, mode.coerceIn(0, 2))
             .apply()
     }
 
