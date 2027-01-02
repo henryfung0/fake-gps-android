@@ -339,14 +339,16 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Route controls (shown in route mode) - overlay on map -->
+    <!-- Route dialog (shown in route mode): bottom of the map,
+         sitting just above the Fly / Route bottom bar. -->
     <LinearLayout
         android:id="@+id/routePanel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
         android:layout_marginStart="8dp"
         android:layout_marginEnd="8dp"
-        android:layout_marginTop="140dp"
+        android:layout_marginBottom="104dp"
         android:background="@drawable/bg_card"
         android:orientation="vertical"
         android:padding="8dp"
