@@ -9,21 +9,25 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- Top section: fills remaining space above bottom bar -->
+    <!-- TOP BAR: app background, full width, consumes touches -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="@color/bg_screen"
+        android:clickable="true"
+        android:focusable="true"
         android:orientation="vertical"
         android:paddingTop="8dp"
         android:paddingStart="8dp"
         android:paddingEnd="8dp"
-        android:paddingBottom="0dp">
+        android:paddingBottom="8dp">
 
         <!-- Tabs -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp"
+            android:layout_marginBottom="6dp"
             android:orientation="horizontal">
 
             <Button
@@ -68,7 +72,7 @@
             android:id="@+id/errorBanner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp"
+            android:layout_marginBottom="6dp"
             android:background="@drawable/bg_warning"
             android:orientation="vertical"
             android:padding="8dp"
@@ -96,11 +100,10 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
-        <!-- Unified place name / coordinate input -->
+        <!-- Unified place name / coordinate input + Go button -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -153,144 +156,69 @@
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
+    </LinearLayout>
 
-        <!-- Current location & favorites (upper-left, under the input) -->
+    <!-- BOTTOM BAR: app background, full width, consumes touches -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@color/bg_screen"
+        android:clickable="true"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:paddingTop="8dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="8dp">
+
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="vertical">
+            android:orientation="horizontal">
 
             <Button
-                android:id="@+id/centerMapBtn"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:id="@+id/toggleBtn"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_button_start"
+                android:text="@string/action_start"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/routeBtn"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
                 android:background="@drawable/bg_button_secondary"
-                android:minWidth="0dp"
-                android:padding="0dp"
-                android:text="@string/action_center_map"
+                android:text="@string/action_route"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
-                android:textSize="18sp" />
-
-            <Button
-                android:id="@+id/favLeftBtn"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_button_secondary"
-                android:minWidth="0dp"
-                android:padding="0dp"
-                android:text="@string/action_favorites_star"
-                android:textAllCaps="false"
-                android:textColor="@color/accent_green"
-                android:textSize="18sp" />
-
-            <Button
-                android:id="@+id/historyLeftBtn"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_button_secondary"
-                android:minWidth="0dp"
-                android:padding="0dp"
-                android:text="@string/action_history"
-                android:textAllCaps="false"
-                android:textColor="@color/text_primary"
-                android:textSize="18sp" />
-
-            <!-- Postcards on map: toggle under History, expands a black
-                 box to choose which spot types show as image markers. -->
-            <Button
-                android:id="@+id/postcardMapBtn"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_button_secondary"
-                android:contentDescription="@string/postcard_map_title"
-                android:minWidth="0dp"
-                android:padding="0dp"
-                android:text="@string/action_postcard_map"
-                android:textAllCaps="false"
-                android:textColor="@color/text_primary"
-                android:textSize="18sp" />
-
-            <LinearLayout
-                android:id="@+id/postcardMapPanel"
-                android:layout_width="210dp"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:background="#E6000000"
-                android:orientation="vertical"
-                android:padding="14dp"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/postcard_map_title"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <CheckBox
-                    android:id="@+id/postcardSpotMushroom"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:buttonTint="@color/accent_green"
-                    android:text="@string/spot_mushroom"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
-
-                <CheckBox
-                    android:id="@+id/postcardSpotFlower"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:buttonTint="@color/accent_green"
-                    android:text="@string/spot_flower"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
-
-                <CheckBox
-                    android:id="@+id/postcardSpotHidden"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:buttonTint="@color/accent_green"
-                    android:text="@string/spot_hidden"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
-
-                <CheckBox
-                    android:id="@+id/postcardSpotUnknown"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:buttonTint="@color/accent_green"
-                    android:text="@string/spot_unknown"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:id="@+id/postcardMapStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:textColor="#CBD5E1"
-                    android:textSize="12sp" />
-            </LinearLayout>
+                android:textSize="15sp" />
         </LinearLayout>
 
-        <!-- Map area - expands to fill remaining space -->
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
+        <CheckBox
+            android:id="@+id/joystickCheckBox"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:layout_marginStart="4dp"
+            android:text="@string/action_create_joystick"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp"
+            android:buttonTint="@color/accent_green" />
     </LinearLayout>
 
     <!-- Left side controls (overlay on map) -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="120dp"
+        android:layout_marginTop="140dp"
         android:layout_marginStart="8dp"
         android:orientation="vertical">
 
@@ -331,6 +259,84 @@
             android:textAllCaps="false"
             android:textColor="@color/text_primary"
             android:textSize="16sp" />
+
+        <!-- Postcards on map: toggle under History, expands a black box to choose which spot types show as image markers. -->
+        <Button
+            android:id="@+id/postcardMapBtn"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_button_secondary"
+            android:contentDescription="@string/postcard_map_title"
+            android:minWidth="0dp"
+            android:padding="0dp"
+            android:text="@string/action_postcard_map"
+            android:textAllCaps="false"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <LinearLayout
+            android:id="@+id/postcardMapPanel"
+            android:layout_width="210dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="#E6000000"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/postcard_map_title"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <CheckBox
+                android:id="@+id/postcardSpotMushroom"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:buttonTint="@color/accent_green"
+                android:text="@string/spot_mushroom"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <CheckBox
+                android:id="@+id/postcardSpotFlower"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:buttonTint="@color/accent_green"
+                android:text="@string/spot_flower"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <CheckBox
+                android:id="@+id/postcardSpotHidden"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:buttonTint="@color/accent_green"
+                android:text="@string/spot_hidden"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <CheckBox
+                android:id="@+id/postcardSpotUnknown"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:buttonTint="@color/accent_green"
+                android:text="@string/spot_unknown"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/postcardMapStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textColor="#CBD5E1"
+                android:textSize="12sp" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Route controls (shown in route mode) - overlay on map -->
@@ -340,7 +346,7 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
         android:layout_marginEnd="8dp"
-        android:layout_marginTop="120dp"
+        android:layout_marginTop="140dp"
         android:background="@drawable/bg_card"
         android:orientation="vertical"
         android:padding="8dp"
@@ -432,56 +438,5 @@
                 android:textColor="@color/accent_green"
                 android:textSize="12sp" />
         </LinearLayout>
-    </LinearLayout>
-
-    <!-- Bottom bar: full width, fixed at bottom -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:background="@drawable/bg_card"
-        android:orientation="vertical"
-        android:padding="8dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/toggleBtn"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_button_start"
-                android:text="@string/action_start"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/routeBtn"
-                android:layout_width="0dp"
-                android:layout_height="48dp"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_button_secondary"
-                android:text="@string/action_route"
-                android:textAllCaps="false"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
-        </LinearLayout>
-
-        <CheckBox
-            android:id="@+id/joystickCheckBox"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:layout_marginStart="4dp"
-            android:text="@string/action_create_joystick"
-            android:textColor="@color/text_primary"
-            android:textSize="13sp"
-            android:buttonTint="@color/accent_green" />
     </LinearLayout>
 </FrameLayout>
