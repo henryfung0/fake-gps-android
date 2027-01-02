@@ -162,6 +162,11 @@
     <string name="dialog_postcard_title">Postcard</string>
     <string name="cd_favorite">Favorite</string>
     <string name="favorite_name">%1$s postcard %2$s</string>
+    <string name="dialog_edit_favorite_title">Edit name</string>
+    <string name="favorite_name_hint">Name</string>
+    <string name="cd_edit_favorite">Edit name</string>
+    <string name="cd_remove_favorite">Remove</string>
+    <string name="toast_name_required">Name cannot be empty</string>
 
     <!-- Sync / sign-in -->
     <string name="toast_cannot_open_browser">Cannot open browser for sign-in</string>
@@ -194,4 +199,10 @@
     <string name="popup_size_small">Small</string>
     <string name="popup_size_medium">Medium</string>
     <string name="popup_size_large">Large</string>
+    <string name="settings_launch_page">🏠 Launch page</string>
+    <string name="launch_page_map">Map</string>
+    <string name="launch_page_postcards">Postcards</string>
+    <string name="jitter_help_title">What is ±2m drift?</string>
+    <string name="jitter_help_message">Adds a small random offset of up to ±2 meters to every mock location update, so apps that expect GPS to slightly move keep working. Turn it off to report the exact selected point.</string>
+    <string name="dialog_ok">OK</string>
 </resources>

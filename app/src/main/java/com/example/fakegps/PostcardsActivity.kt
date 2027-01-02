@@ -143,6 +143,19 @@ class PostcardsActivity : Activity() {
             "rabbit" to Triple("Rabbit", "兔", "ウサギ"),
             "unknown" to Triple("Unknown", "未知", "不明")
         )
+
+        fun topicLabelFor(topic: String, lang: String): String {
+            val t = TOPIC_NAMES[topic] ?: return topic
+            return when (lang) {
+                "zh" -> t.second
+                "ja" -> t.third
+                else -> t.first
+            }
+        }
+
+        fun topicEmojiFor(topic: String): String = TOPIC_EMOJI[topic] ?: "❓"
+
+        fun topicDrawableFor(topic: String): Int? = TOPIC_DRAWABLE[topic]
     }
 
     private lateinit var statusText: TextView
@@ -374,7 +387,7 @@ class PostcardsActivity : Activity() {
         } else {
             favs.add(
                 FavoritePlace(
-                    getString(R.string.favorite_name, topicLabel(card.topic), card.coord ?: "").trim(),
+                    topicLabel(card.topic),
                     lat, lng
                 )
             )
@@ -1189,100 +1202,20 @@ class PostcardsActivity : Activity() {
         }.start()
     }
 
-    private fun fetchText(url: String): String {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 30000
-        conn.setRequestProperty("User-Agent", "FakeGPSAndroid/1.0")
-        try {
-            if (conn.responseCode != HttpURLConnection.HTTP_OK) {
-                throw IllegalStateException("HTTP ${conn.responseCode} $url")
-            }
-            return conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    private fun parseCard(obj: JSONObject): Postcard? {
-        val id = obj.optString("id")
-        if (id.isEmpty()) return null
-        val coord = if (obj.isNull("coord")) null else obj.optString("coord").ifEmpty { null }
-        var lat: Double? = null
-        var lng: Double? = null
-        if (coord != null) {
-            val parts = coord.split(",")
-            if (parts.size == 2) {
-                lat = parts[0].trim().toDoubleOrNull()
-                lng = parts[1].trim().toDoubleOrNull()
-            }
-        }
-        val img = if (obj.isNull("img")) null else obj.optString("img").ifEmpty { null }
-        return Postcard(
-            id = id,
-            topic = obj.optString("topic", "unknown"),
-            coord = coord,
-            latitude = lat,
-            longitude = lng,
-            source = obj.optString("source", ""),
-            sourceUrl = obj.optString("sourceUrl", ""),
-            spot = obj.optString("spot", "unknown"),
-            img = img,
-            sheet = obj.optInt("sheet", -1),
-            sx = obj.optInt("sx", 0),
-            sy = obj.optInt("sy", 0),
-            addedAt = obj.optString("addedAt", "")
-        )
-    }
-
     private fun loadCards() {
-        Thread {
-            try {
-                val byId = LinkedHashMap<String, Postcard>()
-                val meta = JSONObject(fetchText("$BASE/meta.json"))
-                val chunks = meta.optInt("chunks", 0)
-                for (i in 0 until chunks) {
-                    val arr = JSONArray(fetchText("$BASE/data/data$i.json"))
-                    for (j in 0 until arr.length()) {
-                        val card = parseCard(arr.optJSONObject(j) ?: continue) ?: continue
-                        byId[card.id] = card
-                    }
-                }
-                val dynamic = JSONObject(fetchText("$BASE/api/cards")).optJSONArray("cards")
-                if (dynamic != null) {
-                    for (j in 0 until dynamic.length()) {
-                        val card = parseCard(dynamic.optJSONObject(j) ?: continue) ?: continue
-                        byId[card.id] = card
-                    }
-                }
-                val cards = byId.values.toList()
-                runOnUiThread {
-                    allCards = cards
-                    topics = cards.map { it.topic }.distinct().sorted()
-                    val srcCounts = cards.groupingBy { it.source }.eachCount()
-                    val priority = listOf("Instagram", "Facebook", "Threads")
-                    sources = srcCounts.keys.sortedWith(
-                        compareBy<String> {
-                            val i = priority.indexOf(it)
-                            if (i >= 0) i else priority.size
-                        }.thenByDescending { srcCounts[it] ?: 0 }
-                    )
-                    offsets = cards.mapNotNull { offsetOf(it) }.distinct()
-                        .sortedBy { it.removePrefix("UTC").toIntOrNull() ?: 0 }
-                    PostcardsStore.cards = cards
-                    PostcardsStore.topics = topics
-                    PostcardsStore.sources = sources
-                    PostcardsStore.offsets = offsets
-                    filtersReady = true
-                    applySettingsJson(settingsSnapshot(), updateUi = true)
-                }
-            } catch (e: Exception) {
-                AppLog.error("Failed to load postcards", e, tag = TAG)
-                runOnUiThread {
-                    statusText.text = getString(R.string.status_load_failed, e.message ?: "")
-                }
+        PostcardsLoader.loadAsync { ok, error ->
+            if (ok) {
+                val cards = PostcardsStore.cards ?: return@loadAsync
+                allCards = cards
+                topics = PostcardsStore.topics
+                sources = PostcardsStore.sources
+                offsets = PostcardsStore.offsets
+                filtersReady = true
+                applySettingsJson(settingsSnapshot(), updateUi = true)
+            } else if (::statusText.isInitialized) {
+                statusText.text = getString(R.string.status_load_failed, error ?: "")
             }
-        }.start()
+        }
     }
 
     private fun applyFilters() {
@@ -1382,7 +1315,7 @@ class PostcardsActivity : Activity() {
             setTextColor(getColor(R.color.text_primary))
         })
         val dialogRef = arrayOfNulls<AlertDialog>(1)
-        fun favName() = getString(R.string.favorite_name, topicLabel(card.topic), card.coord ?: "").trim()
+        fun favName() = topicLabel(card.topic)
         fun isFav() = hasCoord && MockLocationState.loadFavorites(this).any {
             kotlin.math.abs(it.latitude - lat!!) < 1e-9 &&
                 kotlin.math.abs(it.longitude - lng!!) < 1e-9

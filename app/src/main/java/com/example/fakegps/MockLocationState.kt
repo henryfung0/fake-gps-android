@@ -58,6 +58,11 @@ object MockLocationState {
     const val DEFAULT_POPUP_SIZE = "medium"
     private val MAP_STYLE_KEYS = setOf("osm", "dark", "light", "topo", "satellite")
     private val POPUP_SIZES = setOf("small", "medium", "large")
+    private const val KEY_LAUNCH_PAGE = "launch_page"
+    const val LAUNCH_PAGE_MAP = "map"
+    const val LAUNCH_PAGE_POSTCARDS = "postcards"
+    const val DEFAULT_LAUNCH_PAGE = LAUNCH_PAGE_MAP
+    private val LAUNCH_PAGES = setOf(LAUNCH_PAGE_MAP, LAUNCH_PAGE_POSTCARDS)
 
     private const val KEY_SAVED_ROUTES = "saved_routes_json"
     private const val KEY_RECENT_ROUTES = "recent_routes_json"
@@ -118,7 +123,7 @@ object MockLocationState {
 
     fun loadJitterEnabled(context: Context): Boolean {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_JITTER, false)
+            .getBoolean(KEY_JITTER, true)
     }
 
     fun saveJitterEnabled(context: Context, enabled: Boolean) {
@@ -151,6 +156,19 @@ object MockLocationState {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_POPUP_SIZE, size)
+            .apply()
+    }
+
+    fun loadLaunchPage(context: Context): String {
+        val page = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LAUNCH_PAGE, DEFAULT_LAUNCH_PAGE) ?: DEFAULT_LAUNCH_PAGE
+        return if (page in LAUNCH_PAGES) page else DEFAULT_LAUNCH_PAGE
+    }
+
+    fun saveLaunchPage(context: Context, page: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAUNCH_PAGE, page)
             .apply()
     }
 

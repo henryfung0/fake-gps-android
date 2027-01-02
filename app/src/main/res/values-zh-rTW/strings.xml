@@ -123,6 +123,11 @@
     <string name="dialog_postcard_title">明信片</string>
     <string name="cd_favorite">收藏</string>
     <string name="favorite_name">%1$s 明信片 %2$s</string>
+    <string name="dialog_edit_favorite_title">編輯名稱</string>
+    <string name="favorite_name_hint">名稱</string>
+    <string name="cd_edit_favorite">編輯名稱</string>
+    <string name="cd_remove_favorite">移除</string>
+    <string name="toast_name_required">名稱不能為空</string>
 
     <!-- Sync / sign-in -->
     <string name="toast_cannot_open_browser">無法開啟瀏覽器進行登入</string>
@@ -194,4 +199,10 @@
     <string name="popup_size_small">小</string>
     <string name="popup_size_medium">中</string>
     <string name="popup_size_large">大</string>
+    <string name="settings_launch_page">🏠 啟動頁面</string>
+    <string name="launch_page_map">地圖</string>
+    <string name="launch_page_postcards">明信片</string>
+    <string name="jitter_help_title">什麼是 ±2m 漂移？</string>
+    <string name="jitter_help_message">每次更新模擬位置時，都會加入最多 ±2 公尺的隨機偏移，讓需要 GPS 輕微移動的 App 能正常運作。關閉後會回報精確的所選位置。</string>
+    <string name="dialog_ok">確定</string>
 </resources>

@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -40,6 +41,8 @@ class SettingsActivity : Activity() {
     private val langButtons = mutableMapOf<String, Button>()
     private val mapStyleButtons = mutableMapOf<String, Button>()
     private val popupSizeButtons = mutableMapOf<String, Button>()
+    private val launchPageButtons = mutableMapOf<String, Button>()
+    private lateinit var jitterCheck: CheckBox
     private var uiLang: String = Loc.DEFAULT
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -243,6 +246,69 @@ class SettingsActivity : Activity() {
         }
         content.addView(popupSizeRow)
 
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_launch_page)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+
+        val launchPageRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        for ((key, labelRes) in listOf(
+            MockLocationState.LAUNCH_PAGE_MAP to R.string.launch_page_map,
+            MockLocationState.LAUNCH_PAGE_POSTCARDS to R.string.launch_page_postcards
+        )) {
+            val b = Button(this).apply {
+                text = getString(labelRes)
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    if (key != MockLocationState.LAUNCH_PAGE_MAP) marginStart = dp(8)
+                }
+                setOnClickListener { setLaunchPage(key) }
+            }
+            launchPageButtons[key] = b
+            launchPageRow.addView(b)
+        }
+        content.addView(launchPageRow)
+
+        val jitterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        }
+        jitterCheck = CheckBox(this).apply {
+            text = getString(R.string.label_jitter)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent_green))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked != MockLocationState.loadJitterEnabled(this@SettingsActivity)) {
+                    setJitter(isChecked)
+                }
+            }
+        }
+        val jitterHelpBtn = Button(this).apply {
+            text = "?"
+            textSize = 13f
+            contentDescription = getString(R.string.label_jitter)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+            styleButton(this)
+            setOnClickListener { showJitterHelp() }
+        }
+        jitterRow.addView(jitterCheck)
+        jitterRow.addView(jitterHelpBtn)
+        content.addView(jitterRow)
+
         googleLabel = TextView(this).apply {
             text = getString(R.string.settings_google)
             textSize = 16f
@@ -313,6 +379,27 @@ class SettingsActivity : Activity() {
         for ((key, b) in mapStyleButtons) styleButton(b, primary = key == style)
         val popupSize = MockLocationState.loadPopupSize(this)
         for ((key, b) in popupSizeButtons) styleButton(b, primary = key == popupSize)
+        val launchPage = MockLocationState.loadLaunchPage(this)
+        for ((key, b) in launchPageButtons) styleButton(b, primary = key == launchPage)
+        if (::jitterCheck.isInitialized) {
+            jitterCheck.isChecked = MockLocationState.loadJitterEnabled(this)
+        }
+    }
+
+    private fun setJitter(enabled: Boolean) {
+        MockLocationState.saveJitterEnabled(this, enabled)
+        val status = MockLocationState.status
+        if (status.isRunning) {
+            MockLocationService.updateLocation(this, status.latitude, status.longitude, enabled)
+        }
+    }
+
+    private fun showJitterHelp() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.jitter_help_title)
+            .setMessage(R.string.jitter_help_message)
+            .setPositiveButton(R.string.dialog_ok, null)
+            .show()
     }
 
     private fun setMapStyle(style: String) {
@@ -322,6 +409,11 @@ class SettingsActivity : Activity() {
 
     private fun setPopupSize(size: String) {
         MockLocationState.savePopupSize(this, size)
+        refresh()
+    }
+
+    private fun setLaunchPage(page: String) {
+        MockLocationState.saveLaunchPage(this, page)
         refresh()
     }
 

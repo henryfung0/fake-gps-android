@@ -3,9 +3,17 @@ package com.example.fakegps
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.graphics.Typeface
 import android.os.Bundle
+import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -31,7 +39,13 @@ class FavoritesActivity : Activity() {
     private fun renderFavorites() {
         val container = findViewById<LinearLayout>(R.id.favoritesList)
         container.removeAllViews()
+        if (PostcardsStore.cards == null) {
+            PostcardsLoader.loadAsync { ok, _ ->
+                if (ok && !isFinishing && !isDestroyed) renderFavorites()
+            }
+        }
         val favorites = MockLocationState.loadFavorites(this)
+        migrateLegacyFavoriteNames(favorites)
         if (favorites.isEmpty()) {
             val empty = TextView(this).apply {
                 text = getString(R.string.no_favorites)
@@ -52,7 +66,7 @@ class FavoritesActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(12), px(10), px(12), px(10))
+            setPadding(px(12), px(10), px(8), px(10))
             setBackgroundResource(R.drawable.bg_card)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -61,32 +75,155 @@ class FavoritesActivity : Activity() {
                 bottomMargin = px(8)
             }
         }
-        val label = TextView(this).apply {
-            text = fav.name + "\n" +
-                MockLocationState.formatCoord(fav.latitude) + ", " + MockLocationState.formatCoord(fav.longitude)
-            textSize = 14f
-            setTextColor(getColor(R.color.text_primary))
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val card = findCard(fav)
+        if (card != null) {
+            top.addView(iconChip(topicIcon(card.topic)))
+            top.addView(iconChip(spotIcon(card.spot)).apply {
+                (layoutParams as LinearLayout.LayoutParams).marginStart = px(4)
+            })
+        }
+        val name = TextView(this).apply {
+            text = fav.name
+            textSize = 15f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (card != null) marginStart = px(6)
+            }
+        }
+        top.addView(name)
+        val coord = TextView(this).apply {
+            text = MockLocationState.formatCoord(fav.latitude) + ", " +
+                MockLocationState.formatCoord(fav.longitude)
+            textSize = 12f
+            setTextColor(getColor(R.color.text_secondary))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = px(2)
+            }
+        }
+        info.addView(top)
+        info.addView(coord)
+        val edit = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_edit)
+            setColorFilter(getColor(R.color.text_primary))
+            setBackgroundResource(R.drawable.bg_button_secondary)
+            contentDescription = getString(R.string.cd_edit_favorite)
+            setPadding(px(8), px(8), px(8), px(8))
+            layoutParams = LinearLayout.LayoutParams(px(36), px(36)).apply {
+                marginStart = px(6)
+            }
         }
         val remove = Button(this).apply {
             text = "✕"
             textSize = 14f
             setTextColor(getColor(R.color.accent_red))
             setBackgroundResource(R.drawable.bg_button_secondary)
+            contentDescription = getString(R.string.cd_remove_favorite)
             minWidth = 0
             minimumWidth = 0
             setPadding(px(12), 0, px(12), 0)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 px(36)
-            )
+            ).apply {
+                marginStart = px(6)
+            }
         }
-        row.addView(label)
+        row.addView(info)
+        row.addView(edit)
         row.addView(remove)
         row.setOnClickListener { useFavorite(fav) }
-        label.setOnClickListener { useFavorite(fav) }
+        info.setOnClickListener { useFavorite(fav) }
+        top.setOnClickListener { useFavorite(fav) }
+        name.setOnClickListener { useFavorite(fav) }
+        coord.setOnClickListener { useFavorite(fav) }
+        edit.setOnClickListener { editFavoriteName(fav) }
         remove.setOnClickListener { confirmRemoveFavorite(fav) }
         return row
+    }
+
+    private fun findCard(fav: FavoritePlace): Postcard? {
+        val cards = PostcardsStore.cards ?: return null
+        return cards.firstOrNull { card ->
+            val lat = card.latitude
+            val lng = card.longitude
+            lat != null && lng != null &&
+                Math.abs(lat - fav.latitude) < 1e-9 &&
+                Math.abs(lng - fav.longitude) < 1e-9
+        }
+    }
+
+    private fun migrateLegacyFavoriteNames(favorites: MutableList<FavoritePlace>) {
+        if (PostcardsStore.cards == null) return
+        val lang = Loc.currentLang(this)
+        var changed = false
+        for (i in favorites.indices) {
+            val fav = favorites[i]
+            val card = findCard(fav) ?: continue
+            val topicName = PostcardsActivity.topicLabelFor(card.topic, lang)
+            val legacyName = getString(R.string.favorite_name, topicName, card.coord ?: "").trim()
+            if (fav.name == legacyName) {
+                favorites[i] = fav.copy(name = topicName)
+                changed = true
+            }
+        }
+        if (changed) MockLocationState.saveFavorites(this, favorites)
+    }
+
+    private fun topicIcon(topic: String): View {
+        val res = PostcardsActivity.topicDrawableFor(topic)
+        if (res != null) {
+            return ImageView(this).apply {
+                setImageResource(res)
+                layoutParams = FrameLayout.LayoutParams(px(16), px(16), Gravity.CENTER)
+            }
+        }
+        return emojiText(PostcardsActivity.topicEmojiFor(topic))
+    }
+
+    private fun spotIcon(spot: String): View = when (spot) {
+        "mushroom" -> emojiText("🍄")
+        "flower" -> emojiText("🌸")
+        "hidden" -> ImageView(this).apply {
+            setImageResource(R.drawable.ic_detector)
+            layoutParams = FrameLayout.LayoutParams(px(16), px(16), Gravity.CENTER)
+        }
+        else -> emojiText("❓")
+    }
+
+    private fun emojiText(emoji: String): TextView = TextView(this).apply {
+        text = emoji
+        textSize = 12f
+        includeFontPadding = false
+        gravity = Gravity.CENTER
+        layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER
+        )
+    }
+
+    private fun iconChip(child: View): FrameLayout = FrameLayout(this).apply {
+        setBackgroundResource(R.drawable.bg_chip)
+        setPadding(px(4), px(4), px(4), px(4))
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        addView(child)
     }
 
     private fun useFavorite(fav: FavoritePlace) {
@@ -101,6 +238,40 @@ class FavoritesActivity : Activity() {
         }
         Toast.makeText(this, fav.name, Toast.LENGTH_SHORT).show()
         finish()
+    }
+
+    private fun editFavoriteName(fav: FavoritePlace) {
+        val input = EditText(this).apply {
+            setText(fav.name)
+            setSelection(fav.name.length)
+            setHint(R.string.favorite_name_hint)
+            inputType = InputType.TYPE_CLASS_TEXT
+            setTextColor(getColor(R.color.text_primary))
+            setHintTextColor(getColor(R.color.text_secondary))
+        }
+        val wrap = FrameLayout(this).apply {
+            setPadding(px(16), px(8), px(16), 0)
+            addView(input)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.dialog_edit_favorite_title)
+            .setView(wrap)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.action_save) { _, _ ->
+                val newName = input.text.toString().trim()
+                if (newName.isEmpty()) {
+                    Toast.makeText(this, R.string.toast_name_required, Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val favs = MockLocationState.loadFavorites(this)
+                val index = favs.indexOf(fav)
+                if (index >= 0) {
+                    favs[index] = favs[index].copy(name = newName)
+                    MockLocationState.saveFavorites(this, favs)
+                    renderFavorites()
+                }
+            }
+            .show()
     }
 
     private fun confirmRemoveFavorite(fav: FavoritePlace) {

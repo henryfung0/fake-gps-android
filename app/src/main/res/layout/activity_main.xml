@@ -285,16 +285,6 @@
                     android:textColor="@color/text_primary"
                     android:textSize="15sp" />
             </LinearLayout>
-
-            <CheckBox
-                android:id="@+id/jitterCheck"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:buttonTint="@color/accent_green"
-                android:text="@string/label_jitter"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

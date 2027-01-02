@@ -32,7 +32,6 @@ import android.webkit.WebViewClient
 import android.widget.AutoCompleteTextView
 import android.widget.BaseAdapter
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.Filter
 import android.widget.Filterable
@@ -62,7 +61,6 @@ class MainActivity : Activity() {
     }
 
     private lateinit var mapTabBtn: Button
-    private lateinit var jitterCheck: CheckBox
     private lateinit var errorBanner: LinearLayout
     private lateinit var errorText: TextView
     private lateinit var errorDevOptionsBtn: Button
@@ -139,6 +137,13 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (shouldOpenPostcardsOnLaunch(savedInstanceState)) {
+            startActivity(Intent(this, PostcardsActivity::class.java))
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+            finish()
+            return
+        }
         uiLang = Loc.currentLang(this)
         setContentView(R.layout.activity_main)
 
@@ -150,8 +155,18 @@ class MainActivity : Activity() {
         requestNeededPermissions()
         maybeCheckForUpdates(savedInstanceState)
         if (MockLocationState.status.isRunning) {
-            MockLocationService.updateLocation(this, selectedLat, selectedLng, jitterCheck.isChecked)
+            MockLocationService.updateLocation(
+                this, selectedLat, selectedLng, MockLocationState.loadJitterEnabled(this)
+            )
         }
+    }
+
+    private fun shouldOpenPostcardsOnLaunch(savedInstanceState: Bundle?): Boolean {
+        if (savedInstanceState != null) return false
+        val launchIntent = intent ?: return false
+        if (launchIntent.action != Intent.ACTION_MAIN) return false
+        if (!launchIntent.hasCategory(Intent.CATEGORY_LAUNCHER)) return false
+        return MockLocationState.loadLaunchPage(this) == MockLocationState.LAUNCH_PAGE_POSTCARDS
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -187,15 +202,16 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         searchHandler.removeCallbacksAndMessages(null)
-        mapWebView.stopLoading()
-        mapWebView.removeJavascriptInterface("AndroidBridge")
-        mapWebView.destroy()
+        if (::mapWebView.isInitialized) {
+            mapWebView.stopLoading()
+            mapWebView.removeJavascriptInterface("AndroidBridge")
+            mapWebView.destroy()
+        }
         super.onDestroy()
     }
 
     private fun bindViews() {
         mapTabBtn = findViewById(R.id.mapTabBtn)
-        jitterCheck = findViewById(R.id.jitterCheck)
         errorBanner = findViewById(R.id.errorBanner)
         errorText = findViewById(R.id.errorText)
         errorDevOptionsBtn = findViewById(R.id.errorDevOptionsBtn)
@@ -224,12 +240,6 @@ class MainActivity : Activity() {
         popupSize = MockLocationState.loadPopupSize(this)
         routeSpeedKmh = MockLocationState.loadRouteSpeedKmh(this)
 
-        val jitter = if (current.isRunning) {
-            current.jitterEnabled
-        } else {
-            MockLocationState.loadJitterEnabled(this)
-        }
-        jitterCheck.isChecked = jitter
         updateRouteUi()
     }
 
@@ -343,13 +353,6 @@ class MainActivity : Activity() {
             startActivity(Intent(this, HistoryActivity::class.java))
         }
 
-        jitterCheck.setOnCheckedChangeListener { _, isChecked ->
-            MockLocationState.saveJitterEnabled(this, isChecked)
-            if (MockLocationState.status.isRunning) {
-                MockLocationService.updateLocation(this, selectedLat, selectedLng, isChecked)
-            }
-        }
-
         toggleBtn.setOnClickListener {
             if (MockLocationState.status.isRunning) {
                 MockLocationService.stop(this)
@@ -374,7 +377,9 @@ class MainActivity : Activity() {
                     MockLocationState.recordRecentCoordinate(this, "", lat, lng)
                     MockLocationState.update { it.copy(errorResId = null) }
                     hideLocationPopup()
-                    MockLocationService.start(this, lat, lng, jitterCheck.isChecked)
+                    MockLocationService.start(
+                        this, lat, lng, MockLocationState.loadJitterEnabled(this)
+                    )
                 }
             }
         }
@@ -417,7 +422,9 @@ class MainActivity : Activity() {
         }
 
         if (updateRunning && MockLocationState.status.isRunning) {
-            MockLocationService.updateLocation(this, lat, lng, jitterCheck.isChecked)
+            MockLocationService.updateLocation(
+                this, lat, lng, MockLocationState.loadJitterEnabled(this)
+            )
         }
     }
 
@@ -745,6 +752,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (!::mapWebView.isInitialized) return
         // Finish an update install that was waiting for the user to grant permission.
         pendingInstallApk?.let { pending ->
             pendingInstallApk = null
@@ -1220,7 +1228,9 @@ class MainActivity : Activity() {
             createdAt = System.currentTimeMillis()
         )
         MockLocationState.addRecentRoute(this, route)
-        MockLocationService.startRoute(this, points, routeSpeedKmh, jitterCheck.isChecked)
+        MockLocationService.startRoute(
+            this, points, routeSpeedKmh, MockLocationState.loadJitterEnabled(this)
+        )
         Toast.makeText(this, R.string.toast_route_started, Toast.LENGTH_SHORT).show()
     }
 

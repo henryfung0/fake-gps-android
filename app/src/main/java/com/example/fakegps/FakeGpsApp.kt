@@ -6,5 +6,6 @@ class FakeGpsApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppLog.init(this)
+        PostcardsLoader.loadAsync()
     }
 }

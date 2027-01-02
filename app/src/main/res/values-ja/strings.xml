@@ -123,6 +123,11 @@
     <string name="dialog_postcard_title">ポストカード</string>
     <string name="cd_favorite">お気に入り</string>
     <string name="favorite_name">%1$s ポストカード %2$s</string>
+    <string name="dialog_edit_favorite_title">名前を編集</string>
+    <string name="favorite_name_hint">名前</string>
+    <string name="cd_edit_favorite">名前を編集</string>
+    <string name="cd_remove_favorite">削除</string>
+    <string name="toast_name_required">名前は空にできません</string>
 
     <!-- Sync / sign-in -->
     <string name="toast_cannot_open_browser">ログイン用のブラウザを開けません</string>
@@ -194,4 +199,10 @@
     <string name="popup_size_small">小</string>
     <string name="popup_size_medium">中</string>
     <string name="popup_size_large">大</string>
+    <string name="settings_launch_page">🏠 起動ページ</string>
+    <string name="launch_page_map">マップ</string>
+    <string name="launch_page_postcards">ポストカード</string>
+    <string name="jitter_help_title">±2m のずれとは？</string>
+    <string name="jitter_help_message">モック位置を更新するたびに最大 ±2m のランダムなずれを加えます。GPS がわずかに動くことを前提とするアプリでも動作します。オフにすると選択した正確な位置を通知します。</string>
+    <string name="dialog_ok">OK</string>
 </resources>
