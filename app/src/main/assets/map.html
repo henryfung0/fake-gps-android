@@ -153,6 +153,20 @@
     .loc-popup-name-text {
       flex: 1;
       word-break: break-word;
+      /* Settings -> Map Popup: maximum name lines (default 2). A longer
+         name scrolls inside this box instead of growing the popup. */
+      line-height: 1.3;
+      max-height: calc(var(--popup-name-lines, 2) * 1.3em);
+      overflow-y: auto;
+      padding-right: 4px;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+      scrollbar-width: thin;
+    }
+    .loc-popup-name-text::-webkit-scrollbar { width: 4px; }
+    .loc-popup-name-text::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 2px;
     }
     .loc-popup-close {
       border: none;
@@ -411,7 +425,8 @@
     };
 
     var popupSettings = { pointColor: 'blue', showName: true, showCoordinate: true,
-      showCopy: true, showFavorite: true, showPostcard: true, showDistance: true };
+      showCopy: true, showFavorite: true, showPostcard: true, showDistance: true,
+      nameMaxLines: 2 };
     window.setPopupSettings = function (payload) {
       try {
         var p = typeof payload === 'string' ? JSON.parse(payload) : payload;
@@ -421,6 +436,11 @@
         purple: '#9333ea', orange: '#ea580c', black: '#0f172a' };
       document.documentElement.style.setProperty(
         '--map-point', colors[popupSettings.pointColor] || '#2563eb');
+      var nameLines = parseInt(popupSettings.nameMaxLines, 10);
+      if (!(nameLines >= 1)) nameLines = 2;
+      if (nameLines > 10) nameLines = 10;
+      document.documentElement.style.setProperty(
+        '--popup-name-lines', String(nameLines));
     };
 
     window.setPopupPlaceName = function (text) {
@@ -658,6 +678,15 @@
       locPopup.openOn(map);
       var el = locPopup.getElement();
       if (!el) return;
+      // Dragging / wheeling on a long name scrolls the name box itself,
+      // not the map underneath.
+      var nameEl = el.querySelector('.loc-popup-name-text');
+      if (nameEl) {
+        ['touchstart', 'touchmove', 'wheel', 'mousedown'].forEach(function (type) {
+          nameEl.addEventListener(type, function (e) { e.stopPropagation(); },
+            { passive: true });
+        });
+      }
       var closeBtn = el.querySelector('.loc-popup-close');
       if (closeBtn) {
         closeBtn.addEventListener('click', function (e) {

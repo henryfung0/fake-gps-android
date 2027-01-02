@@ -1106,6 +1106,7 @@ class MainActivity : Activity() {
             .put("showFavorite", MockLocationState.loadPopupShow(this, "favorite"))
             .put("showPostcard", MockLocationState.loadPopupShow(this, "postcard"))
             .put("showDistance", MockLocationState.loadPopupShow(this, "distance"))
+            .put("nameMaxLines", MockLocationState.loadPopupNameMaxLines(this))
         mapWebView.evaluateJavascript(
             "if(window.setPopupSettings)setPopupSettings($payload);", null
         )

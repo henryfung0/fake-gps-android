@@ -66,6 +66,11 @@ object MockLocationState {
     const val DEFAULT_MAP_STYLE = "dark"
     private const val KEY_POPUP_SIZE = "popup_size"
     const val DEFAULT_POPUP_SIZE = "medium"
+    // Maximum lines the place name may take in the Map popup before it
+    // scrolls inside its own box (Settings -> Map Popup). Default 2.
+    const val DEFAULT_POPUP_NAME_MAX_LINES = 2
+    const val MIN_POPUP_NAME_MAX_LINES = 1
+    const val MAX_POPUP_NAME_MAX_LINES = 10
     private val MAP_STYLE_KEYS = setOf("osm", "dark", "light", "topo", "satellite")
     private val POPUP_SIZES = setOf("small", "medium", "large")
     private const val KEY_LAUNCH_PAGE = "launch_page"
@@ -242,6 +247,15 @@ object MockLocationState {
     fun saveRouteLineColor(context: Context, color: String) {
         if (color in ROUTE_COLORS) context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putString("route_line_color", color).apply()
+    }
+    fun loadPopupNameMaxLines(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt("popup_name_max_lines", DEFAULT_POPUP_NAME_MAX_LINES)
+            .coerceIn(MIN_POPUP_NAME_MAX_LINES, MAX_POPUP_NAME_MAX_LINES)
+    fun savePopupNameMaxLines(context: Context, lines: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt("popup_name_max_lines",
+                lines.coerceIn(MIN_POPUP_NAME_MAX_LINES, MAX_POPUP_NAME_MAX_LINES)).apply()
     }
     // name / coordinate / copy / favorite / postcard / distance visibility in Map popup.
     fun loadPopupShow(context: Context, key: String): Boolean =

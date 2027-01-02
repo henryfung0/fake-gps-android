@@ -631,6 +631,7 @@ class SettingsActivity : Activity() {
     }
 
     private lateinit var popupPreviewContainer: LinearLayout
+    private lateinit var popupNameLinesLabel: TextView
     private val mapPointButtons = mutableMapOf<String, Button>()
 
     private fun buildMapPopupContent(content: LinearLayout) {
@@ -685,6 +686,47 @@ class SettingsActivity : Activity() {
             popupSizeRow.addView(b)
         }
         content.addView(popupSizeRow)
+
+        // Maximum name lines: a longer name scrolls inside its own box
+        // in the popup (and in the preview above) instead of growing it.
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_popup_name_max_lines)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+        val nameLinesRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        fun nameLinesBtn(label: String, delta: Int) = Button(this).apply {
+            text = label; textSize = 20f; minWidth = 0; minimumWidth = 0
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(48))
+            setOnClickListener {
+                MockLocationState.savePopupNameMaxLines(this@SettingsActivity,
+                    MockLocationState.loadPopupNameMaxLines(this@SettingsActivity) + delta)
+                buildPopupPreview()
+            }
+        }
+        nameLinesRow.addView(nameLinesBtn("−", -1))
+        popupNameLinesLabel = TextView(this).apply {
+            text = getString(R.string.popup_name_lines_value,
+                MockLocationState.loadPopupNameMaxLines(this@SettingsActivity))
+            textSize = 16f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(getColor(R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        nameLinesRow.addView(popupNameLinesLabel)
+        nameLinesRow.addView(nameLinesBtn("+", 1))
+        content.addView(nameLinesRow)
 
         // Map point colour (dot with white ring; no popup triangle)
         content.addView(TextView(this).apply {
@@ -786,12 +828,69 @@ class SettingsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(dp((250 * scale).toInt()),
                 ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        if (show("name")) box.addView(TextView(this).apply {
-            text = "Tokyo Tower  ✕"
-            textSize = 15f * scale
-            setTextColor(getColor(R.color.text_primary))
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-        })
+        if (::popupNameLinesLabel.isInitialized) {
+            popupNameLinesLabel.text = getString(R.string.popup_name_lines_value,
+                MockLocationState.loadPopupNameMaxLines(this))
+        }
+        if (show("name")) {
+            // Same as the real Map popup: the name gets at most the chosen
+            // number of lines (default 2); a longer name scrolls inside
+            // its box with a scrollbar instead of growing the popup.
+            val maxLines = MockLocationState.loadPopupNameMaxLines(this)
+            val nameView = TextView(this).apply {
+                text = "Tokyo Tower, Minato City, Tokyo, Japan — a very long " +
+                    "place name that would otherwise wrap onto four, five " +
+                    "or six lines in the popup"
+                textSize = 15f * scale
+                setTextColor(getColor(R.color.text_primary))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            val linePx = nameView.paint.fontMetricsInt.let { it.bottom - it.top }
+            val nameScroll = ScrollView(this).apply {
+                isVerticalScrollBarEnabled = true
+                isScrollbarFadingEnabled = false
+                isNestedScrollingEnabled = true
+                layoutParams = LinearLayout.LayoutParams(0, linePx * maxLines, 1f)
+                addView(nameView)
+                // Let the name box scroll itself, not the Settings page.
+                setOnTouchListener { v, e ->
+                    when (e.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN,
+                        android.view.MotionEvent.ACTION_MOVE ->
+                            v.parent?.requestDisallowInterceptTouchEvent(true)
+                        android.view.MotionEvent.ACTION_UP,
+                        android.view.MotionEvent.ACTION_CANCEL ->
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                    }
+                    false
+                }
+            }
+            // If the name needs fewer lines than the maximum, shrink the
+            // box to fit instead of leaving blank lines.
+            nameView.post {
+                val visible = minOf(nameView.lineCount.coerceAtLeast(1), maxLines)
+                nameScroll.layoutParams = LinearLayout.LayoutParams(
+                    0, linePx * visible, 1f)
+                nameScroll.requestLayout()
+            }
+            val nameRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.TOP
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            nameRow.addView(nameScroll)
+            nameRow.addView(TextView(this).apply {
+                text = "✕"; textSize = 13f * scale
+                setTextColor(getColor(R.color.text_secondary))
+                setPadding(dp(8), 0, 0, 0)
+            })
+            box.addView(nameRow)
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL

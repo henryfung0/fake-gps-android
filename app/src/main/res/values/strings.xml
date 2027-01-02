@@ -221,6 +221,8 @@
     <string name="map_style_topo">Topo</string>
     <string name="map_style_satellite">Satellite</string>
     <string name="settings_map_point_color">🔵 Map point color</string>
+    <string name="settings_popup_name_max_lines">📏 Maximum name lines</string>
+    <string name="popup_name_lines_value">%1$d lines</string>
     <string name="settings_popup_show">👁️ Show in popup</string>
     <string name="popup_show_name">Name</string>
     <string name="popup_show_coordinate">Coordinate</string>
