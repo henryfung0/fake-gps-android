@@ -260,4 +260,7 @@
     <string name="settings_fav_spot_icon_left">左側顯示圖示</string>
     <string name="settings_fav_spot_icon_background">背景顯示 (如明信片頁面)</string>
     <string name="settings_fav_preview">預覽</string>
+    <string name="settings_postcard_always_hide">🚫 永遠隱藏分類</string>
+    <string name="settings_postcard_always_hide_sources">🚫 永遠隱藏來源</string>
+    <string name="settings_postcard_always_hide_spots">🚫 永遠隱藏地點</string>
 </resources>

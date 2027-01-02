@@ -265,4 +265,7 @@
     <string name="settings_fav_spot_icon_none">なし</string>
     <string name="settings_fav_spot_icon_left">左</string>
     <string name="settings_fav_spot_icon_background">背景</string>
+    <string name="settings_postcard_always_hide">🚫 カテゴリを常に隠す</string>
+    <string name="settings_postcard_always_hide_sources">🚫 ソースを常に隠す</string>
+    <string name="settings_postcard_always_hide_spots">🚫 スポットを常に隠す</string>
 </resources>

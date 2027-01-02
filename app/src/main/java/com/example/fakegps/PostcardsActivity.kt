@@ -986,26 +986,36 @@ class PostcardsActivity : Activity() {
         menuContent.removeAllViews()
         val catCounts = allCards.groupingBy { it.topic }.eachCount()
         val catCollected = allCards.filter { it.id in collected }.groupingBy { it.topic }.eachCount()
+        // Always-hidden (Settings -> Postcard) values disappear from the
+        // filter menu entirely, for Category, Source and Spot alike.
+        val visibleTopics = topics.filter {
+            it !in MockLocationState.loadAlwaysHideCategories(this)
+        }
         exclusionSection(
             title = getString(R.string.menu_category),
-            values = topics,
-            labels = topics.associateWith { topicLabel(it) },
+            values = visibleTopics,
+            labels = visibleTopics.associateWith { topicLabel(it) },
             counts = catCounts,
             countLabel = { v -> "${catCollected[v] ?: 0}/${catCounts[v] ?: 0}" },
             excluded = catEx,
             iconFor = { topicIconView(it, 14) }
         )
         val srcCounts = allCards.groupingBy { it.source }.eachCount()
+        val visibleSources = sources.filter {
+            it !in MockLocationState.loadAlwaysHideSources(this)
+        }
         exclusionSection(
             title = getString(R.string.menu_source),
-            values = sources,
-            labels = sources.associateWith { it },
+            values = visibleSources,
+            labels = visibleSources.associateWith { it },
             counts = srcCounts,
             countLabel = { v -> "(${srcCounts[v] ?: 0})" },
             excluded = srcEx,
             iconFor = { sourceIconView(it) }
         )
-        val spots = listOf("mushroom", "flower", "hidden", "unknown")
+        val spots = listOf("mushroom", "flower", "hidden", "unknown").filter {
+            it !in MockLocationState.loadAlwaysHideSpots(this)
+        }
         val spotCounts = allCards.groupingBy { spotOf(it) }.eachCount()
         exclusionSection(
             title = getString(R.string.menu_spot),
@@ -1475,11 +1485,16 @@ class PostcardsActivity : Activity() {
         ) {
             effectiveFavEx = setOf("notinterested")
         }
+        val alwaysHideCats = MockLocationState.loadAlwaysHideCategories(this)
+        val alwaysHideSources = MockLocationState.loadAlwaysHideSources(this)
+        val alwaysHideSpots = MockLocationState.loadAlwaysHideSpots(this)
         filtered = allCards.filter { card ->
             card.topic !in catEx &&
-                card.topic !in MockLocationState.loadAlwaysHideCategories(this) &&
+                card.topic !in alwaysHideCats &&
                 card.source !in srcEx &&
+                card.source !in alwaysHideSources &&
                 spotOf(card) !in spotEx &&
+                spotOf(card) !in alwaysHideSpots &&
                 (offsetOf(card)?.let { it !in tzEx } ?: true) &&
                 (!hideCollected || card.id !in collected) &&
                 (!hideError || card.id !in wrong) &&

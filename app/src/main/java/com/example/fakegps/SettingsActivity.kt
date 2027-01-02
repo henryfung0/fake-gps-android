@@ -1380,6 +1380,70 @@ class SettingsActivity : Activity() {
                 }
             })
         }
+
+        // Same always-hide idea for Source and Spot: ticked values never
+        // show in the Postcards grid and disappear from its filter menu.
+        fun alwaysHideSection(
+            titleRes: Int,
+            values: List<Pair<String, String>>,
+            hidden: MutableSet<String>,
+            save: (Set<String>) -> Unit
+        ) {
+            content.addView(TextView(this).apply {
+                text = getString(titleRes)
+                textSize = 16f
+                setTextColor(getColor(R.color.text_primary))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(24) }
+            })
+            for ((value, label) in values) {
+                content.addView(CheckBox(this).apply {
+                    text = label + if (value in hidden) "  🚫" else ""
+                    textSize = 15f
+                    setTextColor(getColor(R.color.text_primary))
+                    isChecked = value in hidden
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(2) }
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) hidden.add(value) else hidden.remove(value)
+                        save(hidden)
+                    }
+                })
+            }
+        }
+        // Sources actually present in the loaded cards (same order as the
+        // Postcards filter); fallback list before cards finish loading,
+        // plus anything already hidden so it can always be unticked.
+        val hiddenSources =
+            MockLocationState.loadAlwaysHideSources(this).toMutableSet()
+        val knownSources = listOf(
+            "Instagram", "Facebook", "Threads", "pikoohiong", "pikminposts",
+            "Pickmin", "liuxvuse", "Talllkai", "Shanpik"
+        )
+        val sourceValues = (PostcardsStore.sources.ifEmpty { knownSources } +
+            hiddenSources).distinct()
+        alwaysHideSection(
+            R.string.settings_postcard_always_hide_sources,
+            sourceValues.map { it to it },
+            hiddenSources
+        ) { MockLocationState.saveAlwaysHideSources(this, it) }
+        val hiddenSpots =
+            MockLocationState.loadAlwaysHideSpots(this).toMutableSet()
+        alwaysHideSection(
+            R.string.settings_postcard_always_hide_spots,
+            listOf(
+                "mushroom" to getString(R.string.spot_mushroom),
+                "flower" to getString(R.string.spot_flower),
+                "hidden" to getString(R.string.spot_hidden),
+                "unknown" to getString(R.string.spot_unknown)
+            ),
+            hiddenSpots
+        ) { MockLocationState.saveAlwaysHideSpots(this, it) }
     }
 
     private fun buildPostcardPreview() {

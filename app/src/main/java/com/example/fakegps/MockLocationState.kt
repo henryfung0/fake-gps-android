@@ -277,15 +277,28 @@ object MockLocationState {
             .putBoolean("postcard_show_$key", pos != "hide")
             .apply()
     }
-    // Categories always hidden in the Postcards grid, whatever the
-    // Category filter in the Postcards menu says.
-    fun loadAlwaysHideCategories(context: Context): Set<String> =
+    // Categories / sources / spots always hidden in the Postcards grid,
+    // whatever the Category / Source / Spot filter in the Postcards menu
+    // says (Settings -> Postcard). They also disappear from that filter.
+    private fun loadAlwaysHide(context: Context, key: String): Set<String> =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getStringSet("postcard_always_hide_categories", emptySet()) ?: emptySet()
-    fun saveAlwaysHideCategories(context: Context, cats: Set<String>) {
+            .getStringSet(key, emptySet()) ?: emptySet()
+    private fun saveAlwaysHide(context: Context, key: String, values: Set<String>) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putStringSet("postcard_always_hide_categories", cats).apply()
+            .edit().putStringSet(key, values).apply()
     }
+    fun loadAlwaysHideCategories(context: Context): Set<String> =
+        loadAlwaysHide(context, "postcard_always_hide_categories")
+    fun saveAlwaysHideCategories(context: Context, cats: Set<String>) =
+        saveAlwaysHide(context, "postcard_always_hide_categories", cats)
+    fun loadAlwaysHideSources(context: Context): Set<String> =
+        loadAlwaysHide(context, "postcard_always_hide_sources")
+    fun saveAlwaysHideSources(context: Context, sources: Set<String>) =
+        saveAlwaysHide(context, "postcard_always_hide_sources", sources)
+    fun loadAlwaysHideSpots(context: Context): Set<String> =
+        loadAlwaysHide(context, "postcard_always_hide_spots")
+    fun saveAlwaysHideSpots(context: Context, spots: Set<String>) =
+        saveAlwaysHide(context, "postcard_always_hide_spots", spots)
 
     fun loadLaunchPage(context: Context): String {
         val page = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

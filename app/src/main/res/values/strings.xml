@@ -343,4 +343,6 @@
     <string name="settings_fav_spot_icon_left">Display on left with icon</string>
     <string name="settings_fav_spot_icon_background">Display on background (like postcards page)</string>
     <string name="settings_fav_preview">Preview</string>
+    <string name="settings_postcard_always_hide_sources">🚫 Always hide sources</string>
+    <string name="settings_postcard_always_hide_spots">🚫 Always hide spots</string>
 </resources>
