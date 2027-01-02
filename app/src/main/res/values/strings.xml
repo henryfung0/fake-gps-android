@@ -80,6 +80,7 @@
     <string name="menu_order">Order</string>
     <string name="menu_columns">Columns</string>
     <string name="menu_hide">Hide</string>
+    <string name="menu_favorite">Favorite</string>
     <string name="action_all">All</string>
     <string name="label_hide_collected">Hide collected</string>
     <string name="label_hide_error">Hide error</string>
@@ -117,6 +118,9 @@
     <string name="action_copy">Copy</string>
     <string name="label_no_coordinate">No coordinate — cannot favorite or fly there.</string>
     <string name="action_favorites">Favorites</string>
+    <string name="label_favorite_filter">★ Favorite</string>
+    <string name="label_not_interested_filter">☆ Not Interested</string>
+    <string name="label_rest_filter">⚪ Rest</string>
     <string name="toast_favorite_removed">Favorite removed</string>
     <string name="no_favorites">No favorites saved yet</string>
     <string name="action_fly_here">Fly here</string>
@@ -250,4 +254,30 @@
 
     <!-- Joystick -->
     <string name="action_create_joystick">Create joystick</string>
+
+    <!-- Settings categories -->
+    <string name="settings_category_general">⚙ General</string>
+    <string name="settings_category_map">🗺️ Map</string>
+    <string name="settings_category_map_popup">🗺️ Map Popup</string>
+    <string name="settings_category_route">🚗 Route</string>
+    <string name="settings_category_postcard">📮 Postcard</string>
+    <string name="settings_category_favorite">⭐ Favorite Page</string>
+
+    <!-- Settings category descriptions -->
+    <string name="settings_category_general_desc">Language and basic preferences</string>
+    <string name="settings_category_map_desc">Map style (Standard, Light, Dark, Topo, Satellite)</string>
+    <string name="settings_category_map_popup_desc">Popup size, launch page, GPS jitter</string>
+    <string name="settings_category_route_desc">Default speeds, random speed ranges</string>
+    <string name="settings_category_postcard_desc">Postcard display options (coming soon)</string>
+    <string name="settings_category_favorite_desc">Postcard image, category icon, spot icon mode</string>
+    <string name="settings_category_google_desc">Google account sign in / sign out</string>
+
+    <!-- Favorite page settings -->
+    <string name="settings_fav_show_postcard_image">Show postcard image on left</string>
+    <string name="settings_fav_show_category_icon">Show category icon</string>
+    <string name="settings_fav_spot_icon_mode">Spot icon display</string>
+    <string name="settings_fav_spot_icon_none">No display</string>
+    <string name="settings_fav_spot_icon_left">Display on left with icon</string>
+    <string name="settings_fav_spot_icon_background">Display on background (like postcards page)</string>
+    <string name="settings_fav_preview">Preview</string>
 </resources>
