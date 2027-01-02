@@ -130,7 +130,8 @@ object PostcardsLoader {
             sheet = obj.optInt("sheet", -1),
             sx = obj.optInt("sx", 0),
             sy = obj.optInt("sy", 0),
-            addedAt = obj.optString("addedAt", "")
+            addedAt = obj.optString("addedAt", ""),
+            name = if (obj.isNull("name")) "" else obj.optString("name")
         )
     }
 

@@ -68,7 +68,8 @@ data class Postcard(
     val sheet: Int,
     val sx: Int,
     val sy: Int,
-    val addedAt: String
+    val addedAt: String,
+    val name: String = ""
 )
 
 object PostcardsStore {
@@ -433,11 +434,12 @@ class PostcardsActivity : Activity() {
             val lat = card.latitude; val lng = card.longitude
             if (lat == null || lng == null) continue
             val existing = favs.firstOrNull {
-                kotlin.math.abs(it.latitude - lat) < 1e-9 &&
-                    kotlin.math.abs(it.longitude - lng) < 1e-9
+                it.cardId == card.id ||
+                    (kotlin.math.abs(it.latitude - lat) < 1e-9 &&
+                        kotlin.math.abs(it.longitude - lng) < 1e-9)
             }
             if (ts > 0 && existing == null) {
-                favs.add(FavoritePlace(topicLabel(card.topic), lat, lng))
+                favs.add(FavoritePlace(card.name.ifEmpty { topicLabel(card.topic) }, lat, lng, card.id))
                 changed = true
             } else if (ts < 0 && existing != null) {
                 favs.remove(existing)
@@ -456,11 +458,12 @@ class PostcardsActivity : Activity() {
         if (lat != null && lng != null && MockLocationState.isValidCoordinate(lat, lng)) {
             val favs = MockLocationState.loadFavorites(this)
             val existing = favs.firstOrNull {
-                kotlin.math.abs(it.latitude - lat) < 1e-9 &&
-                    kotlin.math.abs(it.longitude - lng) < 1e-9
+                it.cardId == card.id ||
+                    (kotlin.math.abs(it.latitude - lat) < 1e-9 &&
+                        kotlin.math.abs(it.longitude - lng) < 1e-9)
             }
             if (starring && existing == null) {
-                favs.add(FavoritePlace(topicLabel(card.topic), lat, lng))
+                favs.add(FavoritePlace(card.name.ifEmpty { topicLabel(card.topic) }, lat, lng, card.id))
             } else if (!starring && existing != null) {
                 favs.remove(existing)
             }
