@@ -999,8 +999,10 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // Permission may have just been granted while mocking is running.
+        // Only show joystick overlay if user has "Create Joystick" enabled.
         if (MockLocationState.status.isRunning &&
-            (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this))
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) &&
+            loadJoystickPreference()
         ) {
             MockLocationService.showOverlay(this)
         }
