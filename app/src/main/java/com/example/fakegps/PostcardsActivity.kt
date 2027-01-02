@@ -176,6 +176,10 @@ class PostcardsActivity : Activity() {
     private var userLabel: String = ""
     private val collected = mutableSetOf<String>()
     private val wrong = mutableSetOf<String>()
+    // Favorites sync (same favTs rule as website): cardId -> signed ts,
+    // +ts starred, -ts un-starred; merge by largest |ts|.
+    private val favTs = mutableMapOf<String, Long>()
+    private var favOnly = false
     private var lang = Loc.DEFAULT
     private var uiLang: String = Loc.DEFAULT
     private var sortOrder = "newest"
@@ -221,6 +225,8 @@ class PostcardsActivity : Activity() {
             sources = PostcardsStore.sources
             offsets = PostcardsStore.offsets
             filtersReady = true
+            seedFavTsFromMap()
+            mirrorFavTsToMap()
             updateSettingsUi()
             applyFilters()
         } else {
@@ -244,6 +250,8 @@ class PostcardsActivity : Activity() {
             collected.addAll(jsonArrayToSet(JSONArray(prefs.getString("collected", "[]"))))
             wrong.clear()
             wrong.addAll(jsonArrayToSet(JSONArray(prefs.getString("wrong", "[]"))))
+            favTs.clear()
+            favTs.putAll(jsonObjectToFavTs(JSONObject(prefs.getString("favTs", "{}"))))
         } catch (e: Exception) {
             AppLog.warn("Failed to reload local postcards state", e, tag = TAG)
         }
@@ -361,39 +369,89 @@ class PostcardsActivity : Activity() {
         return "UTC" + if (o >= 0) "+$o" else "$o"
     }
 
-    private fun isFavorite(card: Postcard): Boolean {
-        val lat = card.latitude ?: return false
-        val lng = card.longitude ?: return false
-        return MockLocationState.loadFavorites(this).any {
+    private fun mapFavoriteFor(card: Postcard): FavoritePlace? {
+        val lat = card.latitude ?: return null
+        val lng = card.longitude ?: return null
+        return MockLocationState.loadFavorites(this).firstOrNull {
             kotlin.math.abs(it.latitude - lat) < 1e-9 &&
                 kotlin.math.abs(it.longitude - lng) < 1e-9
         }
     }
 
-    private fun toggleFavorite(card: Postcard) {
-        val lat = card.latitude; val lng = card.longitude
-        if (lat == null || lng == null || !MockLocationState.isValidCoordinate(lat, lng)) {
-            Toast.makeText(this, R.string.toast_no_coordinate_favorite, Toast.LENGTH_SHORT).show()
-            return
+    private fun isFavorite(card: Postcard): Boolean {
+        val ts = favTs[card.id]
+        if (ts != null) return ts > 0
+        // Pre-sync stars live only in Map favorites; seedFavTsFromMap()
+        // converts them to favTs once cards are loaded.
+        return mapFavoriteFor(card) != null
+    }
+
+    /** One-time: turn existing Map-favorite stars into favTs (+1, so any
+     *  real website star/un-star timestamp wins over the seed). */
+    private fun seedFavTsFromMap() {
+        if (prefs.getBoolean("favSeeded", false) || allCards.isEmpty()) return
+        var changed = false
+        for (card in allCards) {
+            if (card.id !in favTs && mapFavoriteFor(card) != null) {
+                favTs[card.id] = 1L
+                changed = true
+            }
         }
+        prefs.edit().putBoolean("favSeeded", true).apply()
+        if (changed) { persistLocal(); schedulePush() }
+    }
+
+    /** After a sync merge, mirror favTs into Map favorites for known cards
+     *  so the Favorites page / Fly there match the website star. */
+    private fun mirrorFavTsToMap() {
+        if (allCards.isEmpty()) return
         val favs = MockLocationState.loadFavorites(this)
-        val existing = favs.firstOrNull {
-            kotlin.math.abs(it.latitude - lat) < 1e-9 &&
-                kotlin.math.abs(it.longitude - lng) < 1e-9
+        var changed = false
+        for (card in allCards) {
+            val ts = favTs[card.id] ?: continue
+            val lat = card.latitude; val lng = card.longitude
+            if (lat == null || lng == null) continue
+            val existing = favs.firstOrNull {
+                kotlin.math.abs(it.latitude - lat) < 1e-9 &&
+                    kotlin.math.abs(it.longitude - lng) < 1e-9
+            }
+            if (ts > 0 && existing == null) {
+                favs.add(FavoritePlace(topicLabel(card.topic), lat, lng))
+                changed = true
+            } else if (ts < 0 && existing != null) {
+                favs.remove(existing)
+                changed = true
+            }
         }
-        if (existing != null) {
-            favs.remove(existing)
-            Toast.makeText(this, R.string.toast_removed_favorite, Toast.LENGTH_SHORT).show()
-        } else {
-            favs.add(
-                FavoritePlace(
-                    topicLabel(card.topic),
-                    lat, lng
-                )
-            )
-            Toast.makeText(this, R.string.toast_added_favorite, Toast.LENGTH_SHORT).show()
+        if (changed) MockLocationState.saveFavorites(this, favs)
+    }
+
+    private fun toggleFavorite(card: Postcard) {
+        val now = System.currentTimeMillis()
+        val starring = !isFavorite(card)
+        favTs[card.id] = if (starring) now else -now
+        // Keep Map favorites in step when the card has a coordinate.
+        val lat = card.latitude; val lng = card.longitude
+        if (lat != null && lng != null && MockLocationState.isValidCoordinate(lat, lng)) {
+            val favs = MockLocationState.loadFavorites(this)
+            val existing = favs.firstOrNull {
+                kotlin.math.abs(it.latitude - lat) < 1e-9 &&
+                    kotlin.math.abs(it.longitude - lng) < 1e-9
+            }
+            if (starring && existing == null) {
+                favs.add(FavoritePlace(topicLabel(card.topic), lat, lng))
+            } else if (!starring && existing != null) {
+                favs.remove(existing)
+            }
+            MockLocationState.saveFavorites(this, favs)
         }
-        MockLocationState.saveFavorites(this, favs)
+        Toast.makeText(
+            this,
+            if (starring) R.string.toast_added_favorite else R.string.toast_removed_favorite,
+            Toast.LENGTH_SHORT
+        ).show()
+        persistLocal()
+        schedulePush()
         renderGrid()
     }
 
@@ -956,6 +1014,9 @@ class PostcardsActivity : Activity() {
         menuCheck(getString(R.string.label_hide_unknown), hideUnknown) {
             hideUnknown = it; persistLocal(); schedulePush(); applyFilters()
         }
+        menuCheck("☆ " + getString(R.string.action_favorites), favOnly) {
+            favOnly = it; persistLocal(); schedulePush(); applyFilters()
+        }
     }
 
     // ---- Google sync ----
@@ -971,12 +1032,41 @@ class PostcardsActivity : Activity() {
         return out
     }
 
+    private fun jsonObjectToFavTs(obj: JSONObject?): MutableMap<String, Long> {
+        val out = mutableMapOf<String, Long>()
+        if (obj != null) {
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optLong(k, 0L)
+                if (k.isNotEmpty() && v != 0L) out[k] = v
+            }
+        }
+        return out
+    }
+
+    private fun favTsJson(): JSONObject = JSONObject().apply {
+        for ((k, v) in favTs) put(k, v)
+    }
+
+    /** Merge remote favTs by largest |ts| per card (website rule). */
+    private fun mergeFavTs(remote: JSONObject?) {
+        for ((id, ts) in jsonObjectToFavTs(remote)) {
+            val local = favTs[id]
+            if (local == null || kotlin.math.abs(ts) > kotlin.math.abs(local)) {
+                favTs[id] = ts
+            }
+        }
+        // Legacy favorites array (no timestamps): seed as +1 if unknown.
+    }
+
     private fun loadLocalState() {
         authToken = prefs.getString("token", null)
         userLabel = prefs.getString("user", "") ?: ""
         try {
             collected.addAll(jsonArrayToSet(JSONArray(prefs.getString("collected", "[]"))))
             wrong.addAll(jsonArrayToSet(JSONArray(prefs.getString("wrong", "[]"))))
+            favTs.putAll(jsonObjectToFavTs(JSONObject(prefs.getString("favTs", "{}"))))
             val st = prefs.getString("settings", null)
             if (st != null) applySettingsJson(JSONObject(st), updateUi = false)
         } catch (e: Exception) {
@@ -992,6 +1082,7 @@ class PostcardsActivity : Activity() {
         put("hideCollected", hideCollected)
         put("hideError", hideError)
         put("hideUnknown", hideUnknown)
+        put("favOnly", favOnly)
         put("catEx", JSONArray(catEx.toList()))
         put("srcEx", JSONArray(srcEx.toList()))
         put("spotEx", JSONArray(spotEx.toList()))
@@ -1005,6 +1096,7 @@ class PostcardsActivity : Activity() {
         hideCollected = st.optBoolean("hideCollected", hideCollected)
         hideError = st.optBoolean("hideError", hideError)
         hideUnknown = st.optBoolean("hideUnknown", hideUnknown)
+        favOnly = st.optBoolean("favOnly", favOnly)
         catEx = jsonArrayToSet(st.optJSONArray("catEx"))
         srcEx = jsonArrayToSet(st.optJSONArray("srcEx"))
         spotEx = jsonArrayToSet(st.optJSONArray("spotEx"))
@@ -1021,6 +1113,7 @@ class PostcardsActivity : Activity() {
             .putString("user", userLabel)
             .putString("collected", JSONArray(collected.toList()).toString())
             .putString("wrong", JSONArray(wrong.toList()).toString())
+            .putString("favTs", favTsJson().toString())
             .putString("settings", settingsSnapshot().toString())
             .apply()
     }
@@ -1148,13 +1241,27 @@ class PostcardsActivity : Activity() {
                     // Merge like the website: union, never lose a tick.
                     collected.addAll(jsonArrayToSet(state.optJSONArray("collected")))
                     wrong.addAll(jsonArrayToSet(state.optJSONArray("wrong")))
+                    seedFavTsFromMap()
+                    mergeFavTs(state.optJSONObject("favTs"))
+                    for (id in jsonArrayToSet(state.optJSONArray("favorites"))) {
+                        if (id !in favTs) favTs[id] = 1L
+                    }
+                    mirrorFavTsToMap()
                     val st = state.optJSONObject("settings")
                     if (st != null) applySettingsJson(st, updateUi = true)
                     persistLocal()
                     updateAuthUi()
                     applyFilters()
-                    Toast.makeText(this, R.string.toast_synced, Toast.LENGTH_SHORT).show()
-                    schedulePush()
+                    if (state.optBoolean("needsRelogin")) {
+                        // Old session without Drive scope: local marks kept,
+                        // sign in again in Settings to enable sync.
+                        Toast.makeText(
+                            this, R.string.toast_sign_in_expired, Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        Toast.makeText(this, R.string.toast_synced, Toast.LENGTH_SHORT).show()
+                        schedulePush()
+                    }
                     if (Loc.currentLang(this) != langBefore) recreate()
                 }
             } catch (e: Exception) {
@@ -1181,6 +1288,8 @@ class PostcardsActivity : Activity() {
         val body = JSONObject().apply {
             put("collected", JSONArray(collected.toList()))
             put("wrong", JSONArray(wrong.toList()))
+            put("favTs", favTsJson())
+            put("favorites", JSONArray(favTs.filterValues { it > 0 }.keys.toList()))
             put("settings", settingsSnapshot())
         }
         Thread {
@@ -1211,6 +1320,8 @@ class PostcardsActivity : Activity() {
                 sources = PostcardsStore.sources
                 offsets = PostcardsStore.offsets
                 filtersReady = true
+                seedFavTsFromMap()
+                mirrorFavTsToMap()
                 applySettingsJson(settingsSnapshot(), updateUi = true)
             } else if (::statusText.isInitialized) {
                 statusText.text = getString(R.string.status_load_failed, error ?: "")
@@ -1221,6 +1332,17 @@ class PostcardsActivity : Activity() {
     private fun applyFilters() {
         if (allCards.isEmpty()) return
         val query = searchInput.text.toString().trim().lowercase(Locale.US)
+        // Favorites-only with no favorites would blank the grid (website
+        // auto-offs it too); map favorites count as favorites pre-seed.
+        val mapFavCoords = MockLocationState.loadFavorites(this)
+            .map { it.latitude to it.longitude }.toSet()
+        fun fav(card: Postcard): Boolean {
+            val ts = favTs[card.id]
+            if (ts != null) return ts > 0
+            val lat = card.latitude; val lng = card.longitude
+            return lat != null && lng != null && (lat to lng) in mapFavCoords
+        }
+        val effectiveFavOnly = favOnly && allCards.any { fav(it) }
         filtered = allCards.filter { card ->
             card.topic !in catEx &&
                 card.source !in srcEx &&
@@ -1229,6 +1351,7 @@ class PostcardsActivity : Activity() {
                 (!hideCollected || card.id !in collected) &&
                 (!hideError || card.id !in wrong) &&
                 (!hideUnknown || card.coord != null) &&
+                (!effectiveFavOnly || fav(card)) &&
                 (query.isEmpty() ||
                     card.topic.lowercase(Locale.US).contains(query) ||
                     topicLabelOf(card).lowercase(Locale.US).contains(query) ||
@@ -1315,11 +1438,7 @@ class PostcardsActivity : Activity() {
             setTextColor(getColor(R.color.text_primary))
         })
         val dialogRef = arrayOfNulls<AlertDialog>(1)
-        fun favName() = topicLabel(card.topic)
-        fun isFav() = hasCoord && MockLocationState.loadFavorites(this).any {
-            kotlin.math.abs(it.latitude - lat!!) < 1e-9 &&
-                kotlin.math.abs(it.longitude - lng!!) < 1e-9
-        }
+        fun isFav() = isFavorite(card)
         val mainRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -1328,23 +1447,13 @@ class PostcardsActivity : Activity() {
         }
         val favBtn = Button(this).apply {
             text = getString(if (isFav()) R.string.action_favorited else R.string.action_add_favorite)
-            isEnabled = hasCoord && !isFav()
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
             styleButton(this)
             setOnClickListener {
-                if (!hasCoord) return@setOnClickListener
-                val favs = MockLocationState.loadFavorites(this@PostcardsActivity)
-                if (favs.none {
-                        kotlin.math.abs(it.latitude - lat!!) < 1e-9 &&
-                            kotlin.math.abs(it.longitude - lng!!) < 1e-9
-                    }) {
-                    favs.add(FavoritePlace(favName(), lat!!, lng!!))
-                    MockLocationState.saveFavorites(this@PostcardsActivity, favs)
-                }
-                text = getString(R.string.action_favorited); isEnabled = false
-                Toast.makeText(
-                    this@PostcardsActivity, R.string.toast_added_favorites, Toast.LENGTH_SHORT
-                ).show()
+                toggleFavorite(card)
+                text = getString(
+                    if (isFav()) R.string.action_favorited else R.string.action_add_favorite
+                )
             }
         }
         val flyBtn = Button(this).apply {
