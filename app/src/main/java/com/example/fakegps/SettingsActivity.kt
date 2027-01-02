@@ -78,6 +78,7 @@ class SettingsActivity : Activity() {
     private var currentSubTab: SubTab = SubTab.GENERAL
     private val subTabButtons = mutableMapOf<SubTab, Button>()
     private var subTabBar: LinearLayout? = null
+    private var subTabScroll: android.widget.HorizontalScrollView? = null
 
     // UI state
     private var uiLang: String = Loc.DEFAULT
@@ -166,23 +167,38 @@ class SettingsActivity : Activity() {
             setBackgroundResource(R.drawable.bg_card)
             setPadding(dp(4), dp(4), dp(4), dp(4))
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
 
         for (subTab in SubTab.values()) {
             val btn = Button(this).apply {
+                // Full wording, never squeezed/truncated: the bar
+                // scrolls left/right instead of shrinking 7 tabs.
                 text = getString(subTab.titleRes)
-                textSize = 11f
-                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
+                textSize = 13f
+                isSingleLine = true
+                setPadding(dp(16), 0, dp(16), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+                ).apply { marginEnd = dp(6) }
                 isAllCaps = false
                 minHeight = 0
+                minWidth = 0
+                minimumWidth = 0
                 setOnClickListener { selectSubTab(subTab) }
             }
             subTabButtons[subTab] = btn
             subTabBar!!.addView(btn)
         }
-        root.addView(subTabBar!!)
+        subTabScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            addView(subTabBar!!)
+        }
+        root.addView(subTabScroll!!)
 
         // ===== CONTENT AREA =====
         val scroll = ScrollView(this).apply {
@@ -260,6 +276,15 @@ class SettingsActivity : Activity() {
         }
         for ((subTab, content) in subTabContentViews) {
             content.visibility = if (subTab == currentSubTab) View.VISIBLE else View.GONE
+        }
+        // Keep the selected sub-tab wording visible: scroll it into view.
+        val selected = subTabButtons[currentSubTab]
+        val scroll = subTabScroll
+        if (selected != null && scroll != null) {
+            scroll.post {
+                val target = (selected.left - dp(12)).coerceAtLeast(0)
+                scroll.smoothScrollTo(target, 0)
+            }
         }
     }
 
