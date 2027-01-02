@@ -14,7 +14,10 @@ data class GeoPoint(
 data class FavoritePlace(
     val name: String,
     val latitude: Double,
-    val longitude: Double
+    val longitude: Double,
+    // Postcard id (coordinate id or "unknown:<hash>") when this favorite
+    // came from a starred postcard; null for manual Map favorites.
+    val cardId: String? = null
 )
 
 data class SavedRoute(
@@ -213,7 +216,7 @@ object MockLocationState {
                 val lat = obj.optDouble("lat", Double.NaN)
                 val lng = obj.optDouble("lng", Double.NaN)
                 if (name.isNotEmpty() && isValidCoordinate(lat, lng)) {
-                    result.add(FavoritePlace(name, lat, lng))
+                    result.add(FavoritePlace(name, lat, lng, obj.optString("cardId").ifEmpty { null }))
                 }
             }
         } catch (e: Exception) {
@@ -230,6 +233,7 @@ object MockLocationState {
                 .put("name", fav.name)
                 .put("lat", fav.latitude)
                 .put("lng", fav.longitude)
+            if (fav.cardId != null) obj.put("cardId", fav.cardId)
             array.put(obj)
         }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

@@ -262,9 +262,9 @@ class MockLocationService : Service() {
             }
 
             ACTION_HIDE_OVERLAY -> {
-                if (!running) return START_NOT_STICKY
                 overlay?.hide()
-                return START_STICKY
+                if (!running) stopSelf()
+                return START_NOT_STICKY
             }
 
             ACTION_UPDATE -> {
@@ -413,6 +413,15 @@ class MockLocationService : Service() {
     }
 
     private fun showOverlay() {
+        // Respect the Map page joystick tick on every path: Fly here /
+        // route start reach here via startMocking(), so without this
+        // gate unticking the joystick still showed it on Fly here.
+        val joystickEnabled = getSharedPreferences("fake_gps_prefs", Context.MODE_PRIVATE)
+            .getBoolean("joystick_enabled", false)
+        if (!joystickEnabled) {
+            overlay?.hide()
+            return
+        }
         if (!JoystickOverlay.canShow(this)) return
         if (overlay == null) {
             overlay = JoystickOverlay(this, object : JoystickOverlay.Callbacks {

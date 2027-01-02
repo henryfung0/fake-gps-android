@@ -3,6 +3,8 @@ package com.example.fakegps
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
@@ -15,6 +17,8 @@ import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
+import android.graphics.Outline
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -23,9 +27,15 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 class FavoritesActivity : Activity() {
+
+    private var syncing = false
 
     // Spot card colors: same palette as PostcardsActivity / website dark theme.
     private val SPOT_BG = mapOf(
@@ -76,7 +86,167 @@ class FavoritesActivity : Activity() {
     override fun onResume() {
         super.onResume()
         renderFavorites()
+        syncFavorites()
     }
+
+    // ---- Favorite postcards (website ☆ star, favTs sync) ----
+    // Card ids are the website ids as-is: coordinate cards use
+    // "lat,lng", no-coordinate cards use "unknown:<hash>". Both match
+    // Postcard.id directly; the old page only listed Map favorites
+    // (lat/lng places) and never synced, so a postcard starred on the
+    // website - or any no-coordinate favorite - never showed here.
+
+    private fun syncPrefs() = getSharedPreferences("henrypc_sync", Context.MODE_PRIVATE)
+
+    private fun loadFavTs(): MutableMap<String, Long> {
+        val map = mutableMapOf<String, Long>()
+        try {
+            val obj = JSONObject(syncPrefs().getString("favTs", "{}") ?: "{}")
+            for (key in obj.keys()) map[key] = obj.optLong(key)
+        } catch (e: Exception) {
+            AppLog.warn("Failed to parse favTs", e, tag = "Favorites")
+        }
+        return map
+    }
+
+    private fun saveFavTs(favTs: Map<String, Long>) {
+        val obj = JSONObject()
+        for ((k, v) in favTs) obj.put(k, v)
+        syncPrefs().edit().putString("favTs", obj.toString()).apply()
+    }
+
+    /** Pull /api/state, merge favTs (largest |ts| wins, website rule),
+     *  mirror coordinate favorites into Map favorites, re-render. */
+    private fun syncFavorites() {
+        if (syncing) return
+        val token = syncPrefs().getString("token", null) ?: return
+        if (PostcardsStore.cards == null) {
+            PostcardsLoader.loadAsync { ok, _ ->
+                if (ok && !isFinishing && !isDestroyed) syncFavorites()
+            }
+            return
+        }
+        syncing = true
+        Thread {
+            try {
+                val conn = URL("https://henrypc.vercel.app/api/state")
+                    .openConnection() as HttpURLConnection
+                conn.connectTimeout = 15000
+                conn.readTimeout = 30000
+                conn.setRequestProperty("Authorization", "Bearer $token")
+                val code = conn.responseCode
+                val text = (if (code == 200) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader()?.use { it.readText() } ?: ""
+                conn.disconnect()
+                if (code != 200) return@Thread
+                val state = JSONObject(text)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val favTs = loadFavTs()
+                    val remote = state.optJSONObject("favTs")
+                    if (remote != null) {
+                        for (key in remote.keys()) {
+                            val ts = remote.optLong(key)
+                            val local = favTs[key]
+                            if (ts != 0L && (local == null ||
+                                    Math.abs(ts) > Math.abs(local))
+                            ) favTs[key] = ts
+                        }
+                    }
+                    val favorites = state.optJSONArray("favorites")
+                    if (favorites != null) {
+                        for (i in 0 until favorites.length()) {
+                            val id = favorites.optString(i)
+                            if (id.isNotEmpty() && id !in favTs) favTs[id] = 1L
+                        }
+                    }
+                    saveFavTs(favTs)
+                    mirrorFavTsToMap(favTs)
+                    renderFavorites()
+                }
+            } catch (e: Exception) {
+                AppLog.warn("Favorite sync failed", e, tag = "Favorites")
+            } finally {
+                syncing = false
+            }
+        }.start()
+    }
+
+    private fun mirrorFavTsToMap(favTs: Map<String, Long>) {
+        val cards = PostcardsStore.cards ?: return
+        val favs = MockLocationState.loadFavorites(this)
+        var changed = false
+        for (card in cards) {
+            val ts = favTs[card.id] ?: continue
+            val lat = card.latitude; val lng = card.longitude
+            if (lat == null || lng == null) continue
+            val existing = favs.firstOrNull {
+                it.cardId == card.id ||
+                    (Math.abs(it.latitude - lat) < 1e-9 &&
+                        Math.abs(it.longitude - lng) < 1e-9)
+            }
+            if (ts > 0 && existing == null) {
+                val label = card.name.ifEmpty {
+                    PostcardsActivity.topicLabelFor(card.topic, Loc.currentLang(this))
+                }
+                favs.add(FavoritePlace(label, lat, lng, card.id))
+                changed = true
+            } else if (ts < 0 && existing != null && existing.cardId == card.id) {
+                favs.remove(existing)
+                changed = true
+            }
+        }
+        if (changed) MockLocationState.saveFavorites(this, favs)
+    }
+
+    /** Starred postcards not already shown as a Map favorite row -
+     *  mainly no-coordinate ("unknown:<hash>") favorites, which have
+     *  no lat/lng place to fly to but are still favorites. */
+    private fun postcardOnlyFavorites(favorites: List<FavoritePlace>): List<Postcard> {
+        val cards = PostcardsStore.cards ?: return emptyList()
+        val favTs = loadFavTs()
+        if (favTs.isEmpty()) return emptyList()
+        return cards.filter { card ->
+            (favTs[card.id] ?: 0L) > 0 && favorites.none { fav ->
+                fav.cardId == card.id ||
+                    (card.latitude != null && card.longitude != null &&
+                        Math.abs(fav.latitude - card.latitude) < 1e-9 &&
+                        Math.abs(fav.longitude - card.longitude) < 1e-9)
+            }
+        }
+    }
+
+    private fun unstarPostcard(cardId: String) {
+        val favTs = loadFavTs()
+        favTs[cardId] = -System.currentTimeMillis()
+        saveFavTs(favTs)
+        val token = syncPrefs().getString("token", null) ?: return
+        Thread {
+            try {
+                val body = JSONObject().apply {
+                    val obj = JSONObject()
+                    for ((k, v) in favTs) obj.put(k, v)
+                    put("favTs", obj)
+                    put("favorites", JSONArray(
+                        favTs.filterValues { it > 0 }.keys.toList()))
+                }
+                val conn = URL("https://henrypc.vercel.app/api/state")
+                    .openConnection() as HttpURLConnection
+                conn.requestMethod = "PUT"
+                conn.doOutput = true
+                conn.connectTimeout = 15000
+                conn.readTimeout = 30000
+                conn.setRequestProperty("Authorization", "Bearer $token")
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+                conn.responseCode
+                conn.disconnect()
+            } catch (e: Exception) {
+                AppLog.warn("Favorite push failed", e, tag = "Favorites")
+            }
+        }.start()
+    }
+
 
     private fun renderFavorites() {
         val container = findViewById<LinearLayout>(R.id.favoritesList)
@@ -88,7 +258,8 @@ class FavoritesActivity : Activity() {
         }
         val favorites = MockLocationState.loadFavorites(this)
         migrateLegacyFavoriteNames(favorites)
-        if (favorites.isEmpty()) {
+        val postcardFavs = postcardOnlyFavorites(favorites)
+        if (favorites.isEmpty() && postcardFavs.isEmpty()) {
             val empty = TextView(this).apply {
                 text = getString(R.string.no_favorites)
                 textSize = 16f
@@ -102,6 +273,100 @@ class FavoritesActivity : Activity() {
         for (fav in favorites) {
             container.addView(buildRow(fav))
         }
+        for (card in postcardFavs) {
+            container.addView(buildPostcardRow(card))
+        }
+    }
+
+    private fun buildPostcardRow(card: Postcard): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(12), px(10), px(8), px(10))
+            setBackgroundResource(R.drawable.bg_card)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = px(8) }
+        }
+        if (getFavShowPostcardImage()) row.addView(thumbnail(card))
+        val info = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val spotIconMode = getFavSpotIconMode()
+        // Background mode: spot tint + repeating spot icons behind the
+        // whole name/coordinate box, like the website / Postcards page.
+        if (spotIconMode == 2) applySpotInfoBackground(info, card)
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        if (getFavShowCategoryIcon()) {
+            top.addView(iconChip(topicIcon(card.topic)))
+        }
+        if (spotIconMode == 1) {
+            top.addView(iconChip(spotIcon(card.spot)).apply {
+                (layoutParams as LinearLayout.LayoutParams).marginStart = px(4)
+            })
+        }
+        val title = TextView(this).apply {
+            text = card.name.ifEmpty {
+                PostcardsActivity.topicLabelFor(card.topic, Loc.currentLang(this@FavoritesActivity))
+            }
+            textSize = 15f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (getFavShowCategoryIcon() || spotIconMode == 1) marginStart = px(6)
+            }
+        }
+        top.addView(title)
+        val sub = TextView(this).apply {
+            text = card.coord ?: getString(R.string.label_unknown_coordinate)
+            textSize = 12f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, px(2), 0, 0)
+        }
+        info.addView(top)
+        info.addView(sub)
+        row.addView(info)
+        val remove = Button(this).apply {
+            text = "✕"
+            textSize = 14f
+            setTextColor(getColor(R.color.accent_red))
+            setBackgroundResource(R.drawable.bg_button_secondary)
+            contentDescription = getString(R.string.cd_remove_favorite)
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(px(12), 0, px(12), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, px(36)
+            ).apply { marginStart = px(6) }
+        }
+        row.addView(remove)
+        val open = {
+            val lat = card.latitude; val lng = card.longitude
+            if (lat != null && lng != null) {
+                useFavorite(FavoritePlace(title.text.toString(), lat, lng, card.id))
+            } else if (card.sourceUrl.isNotEmpty()) {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(card.sourceUrl)))
+                } catch (e: Exception) {
+                    AppLog.warn("Cannot open postcard source", e, tag = "Favorites")
+                }
+            }
+        }
+        row.setOnClickListener { open() }
+        info.setOnClickListener { open() }
+        remove.setOnClickListener {
+            unstarPostcard(card.id)
+            renderFavorites()
+            Toast.makeText(this, R.string.toast_favorite_removed, Toast.LENGTH_SHORT).show()
+        }
+        return row
     }
 
     private fun getFavShowPostcardImage(): Boolean {
@@ -145,18 +410,17 @@ class FavoritesActivity : Activity() {
         if (card != null && showCategoryIcon) {
             top.addView(iconChip(topicIcon(card.topic)))
         }
-        if (card != null && spotIconMode != 0) {
-            val spotIconView = when (spotIconMode) {
-                1 -> iconChip(spotIcon(card.spot)) // left with icon
-                2 -> spotIconBackground(card) // background
-                else -> null
-            }
-            spotIconView?.let {
-                if (spotIconMode == 1) {
-                    (it.layoutParams as LinearLayout.LayoutParams).marginStart = px(4)
-                }
-                top.addView(it)
-            }
+        if (card != null && spotIconMode == 1) {
+            // Left mode: small spot icon chip beside the name.
+            top.addView(iconChip(spotIcon(card.spot)).apply {
+                (layoutParams as LinearLayout.LayoutParams).marginStart = px(4)
+            })
+        }
+        if (card != null && spotIconMode == 2) {
+            // Background mode: spot tint + repeating spot icons behind
+            // the whole name/coordinate box, like the website /
+            // Postcards page - not a separate icon box.
+            applySpotInfoBackground(info, card)
         }
         val name = TextView(this).apply {
             text = fav.name
@@ -166,7 +430,7 @@ class FavoritesActivity : Activity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (card != null && (showCategoryIcon || spotIconMode != 0)) marginStart = px(6)
+                if (card != null && (showCategoryIcon || spotIconMode == 1)) marginStart = px(6)
             }
         }
         top.addView(name)
@@ -273,6 +537,9 @@ class FavoritesActivity : Activity() {
 
     private fun findCard(fav: FavoritePlace): Postcard? {
         val cards = PostcardsStore.cards ?: return null
+        if (fav.cardId != null) {
+            cards.firstOrNull { it.id == fav.cardId }?.let { return it }
+        }
         return cards.firstOrNull { card ->
             val lat = card.latitude
             val lng = card.longitude
@@ -291,8 +558,13 @@ class FavoritesActivity : Activity() {
             val card = findCard(fav) ?: continue
             val topicName = PostcardsActivity.topicLabelFor(card.topic, lang)
             val legacyName = getString(R.string.favorite_name, topicName, card.coord ?: "").trim()
-            if (fav.name == legacyName) {
-                favorites[i] = fav.copy(name = topicName)
+            var updated = fav
+            if (updated.name == legacyName) {
+                updated = updated.copy(name = card.name.ifEmpty { topicName })
+            }
+            if (updated.cardId == null) updated = updated.copy(cardId = card.id)
+            if (updated != fav) {
+                favorites[i] = updated
                 changed = true
             }
         }
@@ -320,23 +592,24 @@ class FavoritesActivity : Activity() {
         else -> emojiText("❓")
     }
 
-    private fun spotIconBackground(card: Postcard?): FrameLayout {
-        val spot = card?.spot?.let { if (it in SPOT_BG) it else "unknown" } ?: "unknown"
-        val box = FrameLayout(this).apply {
-            background = spotContentBackground(spot)
-            clipToOutline = true
-            layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply {
-                marginEnd = px(10)
+    /**
+     * Spot icon "background" display: the name/coordinate box gets the
+     * spot tint with the mushroom/flower/hidden/unknown icon repeating
+     * behind the text, same as the website card info area and the
+     * Postcards page content background.
+     */
+    private fun applySpotInfoBackground(info: LinearLayout, card: Postcard) {
+        val spot = if (card.spot in SPOT_BG) card.spot else "unknown"
+        info.background = spotContentBackground(spot)
+        info.setPadding(px(10), px(8), px(10), px(8))
+        info.clipToOutline = true
+        info.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(
+                    0, 0, view.width, view.height, px(10).toFloat()
+                )
             }
         }
-        val icon = spotIcon(spot)
-        icon.layoutParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.CENTER
-        )
-        box.addView(icon)
-        return box
     }
 
     private fun emojiText(emoji: String): TextView = TextView(this).apply {
@@ -419,6 +692,12 @@ class FavoritesActivity : Activity() {
                 val index = favs.indexOf(fav)
                 if (index >= 0) favs.removeAt(index)
                 MockLocationState.saveFavorites(this, favs)
+                // Un-star the linked postcard too, else the next sync
+                // mirror would add this favorite straight back.
+                val cardId = fav.cardId ?: findCard(fav)?.id
+                if (cardId != null && (loadFavTs()[cardId] ?: 0L) > 0) {
+                    unstarPostcard(cardId)
+                }
                 renderFavorites()
                 Toast.makeText(this, R.string.toast_favorite_removed, Toast.LENGTH_SHORT).show()
             }
