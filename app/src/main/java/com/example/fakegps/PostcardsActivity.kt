@@ -1267,7 +1267,13 @@ class PostcardsActivity : Activity() {
                 val name = user?.optString("name") ?: ""
                 val email = user?.optString("email") ?: ""
                 val (code, state) = httpJson("GET", "$BASE/api/state", null)
-                if (code != 200 || state == null) throw IllegalStateException("HTTP $code")
+                if (code != 200 || state == null) {
+                    // Server now returns a plain hint (e.g. Drive API not
+                    // enabled) - show that instead of a bare "HTTP 502".
+                    val hint = state?.optString("hint")?.takeIf { it.isNotEmpty() }
+                    val reason = state?.optString("reason")?.takeIf { it.isNotEmpty() }
+                    throw IllegalStateException(hint ?: reason?.let { "HTTP $code ($it)" } ?: "HTTP $code")
+                }
                 runOnUiThread {
                     val langBefore = Loc.currentLang(this)
                     userLabel = name.ifEmpty { email }
@@ -1327,7 +1333,11 @@ class PostcardsActivity : Activity() {
         }
         Thread {
             try {
-                val (code, _) = httpJson("PUT", "$BASE/api/state", body)
+                val (code, putState) = httpJson("PUT", "$BASE/api/state", body)
+                if (code != 200) {
+                    val hint = putState?.optString("hint")?.takeIf { it.isNotEmpty() }
+                    AppLog.info("State push HTTP $code ${hint ?: ""}", tag = TAG)
+                }
                 if (code == 401) {
                     runOnUiThread {
                         authToken = null
