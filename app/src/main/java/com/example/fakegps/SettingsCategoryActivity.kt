@@ -44,8 +44,7 @@ class SettingsCategoryActivity : Activity() {
         MAP_POPUP(R.string.settings_category_map_popup, "🗺️"),
         ROUTE(R.string.settings_category_route, "🚗"),
         FAVORITE(R.string.settings_category_favorite, "⭐"),
-        POSTCARD(R.string.settings_category_postcard, "📮"),
-        GOOGLE(R.string.settings_google, "🔐")
+        POSTCARD(R.string.settings_category_postcard, "📮")
     }
 
     // Shared prefs
@@ -195,7 +194,6 @@ class SettingsCategoryActivity : Activity() {
                 Tab.ROUTE -> buildRouteContent(content)
                 Tab.FAVORITE -> buildFavoriteContent(content)
                 Tab.POSTCARD -> buildPostcardContent(content)
-                Tab.GOOGLE -> buildGoogleContent(content)
             }
         }
     }
@@ -251,6 +249,68 @@ class SettingsCategoryActivity : Activity() {
             langRow.addView(b)
         }
         content.addView(langRow)
+
+        val googleLabel = TextView(this).apply {
+            text = getString(R.string.settings_google)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(28) }
+        }
+        content.addView(googleLabel)
+
+        hintLabel = TextView(this).apply {
+            textSize = 13f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(6), 0, 0)
+        }
+        content.addView(hintLabel)
+
+        googleBtn = Button(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+            ).apply { topMargin = dp(12) }
+            styleButton(this)
+            setOnClickListener { onGoogleButton() }
+        }
+        content.addView(googleBtn)
+
+        val launchPageLabel = TextView(this).apply {
+            text = getString(R.string.settings_launch_page)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        }
+        content.addView(launchPageLabel)
+
+        val launchPageRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        launchPageButtons.clear()
+        for ((key, labelRes) in listOf(
+            MockLocationState.LAUNCH_PAGE_MAP to R.string.launch_page_map,
+            MockLocationState.LAUNCH_PAGE_POSTCARDS to R.string.launch_page_postcards
+        )) {
+            val b = Button(this).apply {
+                text = getString(labelRes)
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    if (key != MockLocationState.LAUNCH_PAGE_MAP) marginStart = dp(8)
+                }
+                styleButton(this)
+                setOnClickListener { setLaunchPage(key) }
+            }
+            launchPageButtons[key] = b
+            launchPageRow.addView(b)
+        }
+        content.addView(launchPageRow)
     }
 
     private fun buildMapContent(content: LinearLayout) {
@@ -343,41 +403,6 @@ class SettingsCategoryActivity : Activity() {
             popupSizeRow.addView(b)
         }
         content.addView(popupSizeRow)
-
-        // Launch page
-        content.addView(TextView(this).apply {
-            text = getString(R.string.settings_launch_page)
-            textSize = 16f
-            setTextColor(getColor(R.color.text_primary))
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(24) }
-        })
-
-        val launchPageRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
-        }
-        launchPageButtons.clear()
-        for ((key, labelRes) in listOf(
-            MockLocationState.LAUNCH_PAGE_MAP to R.string.launch_page_map,
-            MockLocationState.LAUNCH_PAGE_POSTCARDS to R.string.launch_page_postcards
-        )) {
-            val b = Button(this).apply {
-                text = getString(labelRes)
-                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-                    if (key != MockLocationState.LAUNCH_PAGE_MAP) marginStart = dp(8)
-                }
-                styleButton(this)
-                setOnClickListener { setLaunchPage(key) }
-            }
-            launchPageButtons[key] = b
-            launchPageRow.addView(b)
-        }
-        content.addView(launchPageRow)
 
         // Jitter
         val jitterRow = LinearLayout(this).apply {
@@ -588,35 +613,6 @@ class SettingsCategoryActivity : Activity() {
                 setPadding(0, dp(8), 0, 0)
             })
         }
-    }
-
-    private fun buildGoogleContent(content: LinearLayout) {
-        googleLabel = TextView(this).apply {
-            text = getString(R.string.settings_google)
-            textSize = 16f
-            setTextColor(getColor(R.color.text_primary))
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(28) }
-        }
-        content.addView(googleLabel)
-
-        hintLabel = TextView(this).apply {
-            textSize = 13f
-            setTextColor(getColor(R.color.text_secondary))
-            setPadding(0, dp(6), 0, 0)
-        }
-        content.addView(hintLabel)
-
-        googleBtn = Button(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
-            ).apply { topMargin = dp(12) }
-            styleButton(this)
-            setOnClickListener { onGoogleButton() }
-        }
-        content.addView(googleBtn)
     }
 
     // ============ REFRESH & HELPERS ============

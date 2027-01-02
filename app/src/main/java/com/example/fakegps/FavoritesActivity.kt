@@ -62,7 +62,23 @@ class FavoritesActivity : Activity() {
         }
     }
 
+    private fun getFavShowPostcardImage(): Boolean {
+        return MockLocationState.loadFavShowPostcardImage(this)
+    }
+
+    private fun getFavShowCategoryIcon(): Boolean {
+        return MockLocationState.loadFavShowCategoryIcon(this)
+    }
+
+    private fun getFavSpotIconMode(): Int {
+        return MockLocationState.loadFavSpotIconMode(this)
+    }
+
     private fun buildRow(fav: FavoritePlace): LinearLayout {
+        val showPostcardImage = getFavShowPostcardImage()
+        val showCategoryIcon = getFavShowCategoryIcon()
+        val spotIconMode = getFavSpotIconMode()
+
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -84,11 +100,21 @@ class FavoritesActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val card = findCard(fav)
-        if (card != null) {
+        if (card != null && showCategoryIcon) {
             top.addView(iconChip(topicIcon(card.topic)))
-            top.addView(iconChip(spotIcon(card.spot)).apply {
-                (layoutParams as LinearLayout.LayoutParams).marginStart = px(4)
-            })
+        }
+        if (card != null && spotIconMode != 0) {
+            val spotIconView = when (spotIconMode) {
+                1 -> iconChip(spotIcon(card.spot)) // left with icon
+                2 -> spotIconBackground(card) // background
+                else -> null
+            }
+            spotIconView?.let {
+                if (spotIconMode == 1) {
+                    (it.layoutParams as LinearLayout.LayoutParams).marginStart = px(4)
+                }
+                top.addView(it)
+            }
         }
         val name = TextView(this).apply {
             text = fav.name
@@ -98,7 +124,7 @@ class FavoritesActivity : Activity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (card != null) marginStart = px(6)
+                if (card != null && (showCategoryIcon || spotIconMode != 0)) marginStart = px(6)
             }
         }
         top.addView(name)
@@ -142,7 +168,9 @@ class FavoritesActivity : Activity() {
                 marginStart = px(6)
             }
         }
-        row.addView(thumbnail(card))
+        if (showPostcardImage) {
+            row.addView(thumbnail(card))
+        }
         row.addView(info)
         row.addView(edit)
         row.addView(remove)
@@ -248,6 +276,51 @@ class FavoritesActivity : Activity() {
             layoutParams = FrameLayout.LayoutParams(px(16), px(16), Gravity.CENTER)
         }
         else -> emojiText("❓")
+    }
+
+    private fun spotIconBackground(card: Postcard?): FrameLayout {
+        val box = FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.bg_thumb)
+            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply {
+                marginEnd = px(10)
+            }
+        }
+        val placeholder = ImageView(this).apply {
+            setImageResource(R.drawable.ic_pin)
+            setColorFilter(getColor(R.color.text_secondary))
+            layoutParams = FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER)
+        }
+        box.addView(placeholder)
+        if (card != null && PostcardImages.url(card) != null) {
+            val key = PostcardImages.cacheKey(card)
+            val image = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                visibility = View.GONE
+                tag = key
+            }
+            box.addView(image)
+            val cached = PostcardImages.cached(card)
+            if (cached != null) {
+                image.setImageBitmap(cached)
+                image.visibility = View.VISIBLE
+                placeholder.visibility = View.GONE
+            } else {
+                PostcardImages.load(card) { bitmap ->
+                    if (isFinishing || isDestroyed) return@load
+                    if (image.tag == key) {
+                        image.setImageBitmap(bitmap)
+                        image.visibility = View.VISIBLE
+                        placeholder.visibility = View.GONE
+                    }
+                }
+            }
+        }
+        return box
     }
 
     private fun emojiText(emoji: String): TextView = TextView(this).apply {
