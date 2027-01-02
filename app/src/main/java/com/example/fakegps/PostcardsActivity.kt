@@ -1263,9 +1263,6 @@ class PostcardsActivity : Activity() {
                     }
                     return@Thread
                 }
-                val user = me?.optJSONObject("user")
-                val name = user?.optString("name") ?: ""
-                val email = user?.optString("email") ?: ""
                 val (code, state) = httpJson("GET", "$BASE/api/state", null)
                 if (code != 200 || state == null) {
                     // Server now returns a plain hint (e.g. Drive API not
@@ -1274,6 +1271,9 @@ class PostcardsActivity : Activity() {
                     val reason = state?.optString("reason")?.takeIf { it.isNotEmpty() }
                     throw IllegalStateException(hint ?: reason?.let { "HTTP $code ($it)" } ?: "HTTP $code")
                 }
+                val user = me?.optJSONObject("user")
+                val name = user?.optString("name") ?: ""
+                val email = user?.optString("email") ?: ""
                 runOnUiThread {
                     val langBefore = Loc.currentLang(this)
                     userLabel = name.ifEmpty { email }
