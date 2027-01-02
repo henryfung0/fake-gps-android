@@ -37,41 +37,6 @@ class FavoritesActivity : Activity() {
 
     private var syncing = false
 
-    // Spot card colors: same palette as PostcardsActivity / website dark theme.
-    private val SPOT_BG = mapOf(
-        "mushroom" to 0xFF3A2721.toInt(),
-        "flower" to 0xFF382431.toInt(),
-        "hidden" to 0xFF2C2942.toInt(),
-        "unknown" to 0xFF26313A.toInt()
-    )
-
-    // Cache for tile bitmaps (mushroom, flower, hidden, unknown patterns)
-    private val tileCache = ConcurrentHashMap<String, Bitmap>()
-
-    private fun tileBitmap(spot: String): Bitmap {
-        return tileCache.getOrPut(spot) {
-            val res = when (spot) {
-                "mushroom" -> R.drawable.ic_tile_mushroom
-                "flower" -> R.drawable.ic_tile_flower
-                "hidden" -> R.drawable.ic_tile_hidden
-                else -> R.drawable.ic_tile_unknown
-            }
-            val src = BitmapFactory.decodeResource(resources, res)
-            val size = px(72)
-            Bitmap.createScaledBitmap(src, size, size, true)
-        }
-    }
-
-    private fun spotContentBackground(spot: String): LayerDrawable {
-        val color = ColorDrawable(SPOT_BG[spot] ?: SPOT_BG["unknown"]!!)
-        val pattern = BitmapDrawable(resources, tileBitmap(spot)).apply {
-            tileModeX = Shader.TileMode.REPEAT
-            tileModeY = Shader.TileMode.REPEAT
-            alpha = 42
-        }
-        return LayerDrawable(arrayOf(color, pattern))
-    }
-
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(Loc.wrap(newBase))
     }
@@ -279,78 +244,13 @@ class FavoritesActivity : Activity() {
     }
 
     private fun buildPostcardRow(card: Postcard): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(12), px(10), px(8), px(10))
-            setBackgroundResource(R.drawable.bg_card)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = px(8) }
-        }
-        if (getFavShowPostcardImage()) row.addView(thumbnail(card))
-        val info = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val spotIconMode = getFavSpotIconMode()
-        // Background mode: spot tint + repeating spot icons behind the
-        // whole name/coordinate box, like the website / Postcards page.
-        if (spotIconMode == 2) applySpotInfoBackground(info, card)
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        if (getFavShowCategoryIcon()) {
-            top.addView(iconChip(topicIcon(card.topic)))
-        }
-        if (spotIconMode == 1) {
-            top.addView(iconChip(spotIcon(card.spot)).apply {
-                (layoutParams as LinearLayout.LayoutParams).marginStart = px(4)
-            })
-        }
-        val title = TextView(this).apply {
-            text = card.name.ifEmpty {
-                PostcardsActivity.topicLabelFor(card.topic, Loc.currentLang(this@FavoritesActivity))
-            }
-            textSize = 15f
-            setTextColor(getColor(R.color.text_primary))
-            setTypeface(typeface, Typeface.BOLD)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (getFavShowCategoryIcon() || spotIconMode == 1) marginStart = px(6)
-            }
-        }
-        top.addView(title)
-        val sub = TextView(this).apply {
-            text = card.coord ?: getString(R.string.label_unknown_coordinate)
-            textSize = 12f
-            setTextColor(getColor(R.color.text_secondary))
-            setPadding(0, px(2), 0, 0)
-        }
-        info.addView(top)
-        info.addView(sub)
-        row.addView(info)
-        val remove = Button(this).apply {
-            text = "✕"
-            textSize = 14f
-            setTextColor(getColor(R.color.accent_red))
-            setBackgroundResource(R.drawable.bg_button_secondary)
-            contentDescription = getString(R.string.cd_remove_favorite)
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(px(12), 0, px(12), 0)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, px(36)
-            ).apply { marginStart = px(6) }
-        }
-        row.addView(remove)
         val open = {
             val lat = card.latitude; val lng = card.longitude
             if (lat != null && lng != null) {
-                useFavorite(FavoritePlace(title.text.toString(), lat, lng, card.id))
+                useFavorite(FavoritePlace(
+                    card.name.ifEmpty {
+                        PostcardsActivity.topicLabelFor(card.topic, Loc.currentLang(this))
+                    }, lat, lng, card.id))
             } else if (card.sourceUrl.isNotEmpty()) {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(card.sourceUrl)))
@@ -359,14 +259,16 @@ class FavoritesActivity : Activity() {
                 }
             }
         }
-        row.setOnClickListener { open() }
-        info.setOnClickListener { open() }
-        remove.setOnClickListener {
-            unstarPostcard(card.id)
-            renderFavorites()
-            Toast.makeText(this, R.string.toast_favorite_removed, Toast.LENGTH_SHORT).show()
-        }
-        return row
+        return FavoriteRowUi.buildPostcardRow(
+            this, card,
+            getFavShowPostcardImage(), getFavShowCategoryIcon(), getFavSpotIconMode(),
+            onClick = open,
+            onRemove = {
+                unstarPostcard(card.id)
+                renderFavorites()
+                Toast.makeText(this, R.string.toast_favorite_removed, Toast.LENGTH_SHORT).show()
+            }
+        )
     }
 
     private fun getFavShowPostcardImage(): Boolean {
@@ -381,258 +283,14 @@ class FavoritesActivity : Activity() {
         return MockLocationState.loadFavSpotIconMode(this)
     }
 
-    private fun buildRow(fav: FavoritePlace): LinearLayout {
-        val showPostcardImage = getFavShowPostcardImage()
-        val showCategoryIcon = getFavShowCategoryIcon()
-        val spotIconMode = getFavSpotIconMode()
-
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(12), px(10), px(8), px(10))
-            setBackgroundResource(R.drawable.bg_card)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = px(8)
-            }
-        }
-        val info = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val card = findCard(fav)
-        if (card != null && showCategoryIcon) {
-            top.addView(iconChip(topicIcon(card.topic)))
-        }
-        if (card != null && spotIconMode == 1) {
-            // Left mode: small spot icon chip beside the name.
-            top.addView(iconChip(spotIcon(card.spot)).apply {
-                (layoutParams as LinearLayout.LayoutParams).marginStart = px(4)
-            })
-        }
-        if (card != null && spotIconMode == 2) {
-            // Background mode: spot tint + repeating spot icons behind
-            // the whole name/coordinate box, like the website /
-            // Postcards page - not a separate icon box.
-            applySpotInfoBackground(info, card)
-        }
-        val name = TextView(this).apply {
-            text = fav.name
-            textSize = 15f
-            setTextColor(getColor(R.color.text_primary))
-            setTypeface(typeface, Typeface.BOLD)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (card != null && (showCategoryIcon || spotIconMode == 1)) marginStart = px(6)
-            }
-        }
-        top.addView(name)
-        val coord = TextView(this).apply {
-            text = MockLocationState.formatCoord(fav.latitude) + ", " +
-                MockLocationState.formatCoord(fav.longitude)
-            textSize = 12f
-            setTextColor(getColor(R.color.text_secondary))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = px(2)
-            }
-        }
-        info.addView(top)
-        info.addView(coord)
-        val edit = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_edit)
-            setColorFilter(getColor(R.color.text_primary))
-            setBackgroundResource(R.drawable.bg_button_secondary)
-            contentDescription = getString(R.string.cd_edit_favorite)
-            setPadding(px(8), px(8), px(8), px(8))
-            layoutParams = LinearLayout.LayoutParams(px(36), px(36)).apply {
-                marginStart = px(6)
-            }
-        }
-        val remove = Button(this).apply {
-            text = "✕"
-            textSize = 14f
-            setTextColor(getColor(R.color.accent_red))
-            setBackgroundResource(R.drawable.bg_button_secondary)
-            contentDescription = getString(R.string.cd_remove_favorite)
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(px(12), 0, px(12), 0)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                px(36)
-            ).apply {
-                marginStart = px(6)
-            }
-        }
-        if (showPostcardImage) {
-            row.addView(thumbnail(card))
-        }
-        row.addView(info)
-        row.addView(edit)
-        row.addView(remove)
-        row.setOnClickListener { useFavorite(fav) }
-        info.setOnClickListener { useFavorite(fav) }
-        top.setOnClickListener { useFavorite(fav) }
-        name.setOnClickListener { useFavorite(fav) }
-        coord.setOnClickListener { useFavorite(fav) }
-        edit.setOnClickListener { editFavoriteName(fav) }
-        remove.setOnClickListener { confirmRemoveFavorite(fav) }
-        return row
-    }
-
-    private fun thumbnail(card: Postcard?): FrameLayout {
-        val box = FrameLayout(this).apply {
-            setBackgroundResource(R.drawable.bg_thumb)
-            clipToOutline = true
-            layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply {
-                marginEnd = px(10)
-            }
-        }
-        val placeholder = ImageView(this).apply {
-            setImageResource(R.drawable.ic_pin)
-            setColorFilter(getColor(R.color.text_secondary))
-            layoutParams = FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER)
-        }
-        box.addView(placeholder)
-        if (card != null && PostcardImages.url(card) != null) {
-            val key = PostcardImages.cacheKey(card)
-            val image = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-                visibility = View.GONE
-                tag = key
-            }
-            box.addView(image)
-            val cached = PostcardImages.cached(card)
-            if (cached != null) {
-                image.setImageBitmap(cached)
-                image.visibility = View.VISIBLE
-                placeholder.visibility = View.GONE
-            } else {
-                PostcardImages.load(card) { bitmap ->
-                    if (isFinishing || isDestroyed) return@load
-                    if (image.tag == key) {
-                        image.setImageBitmap(bitmap)
-                        image.visibility = View.VISIBLE
-                        placeholder.visibility = View.GONE
-                    }
-                }
-            }
-        }
-        return box
-    }
-
-    private fun findCard(fav: FavoritePlace): Postcard? {
-        val cards = PostcardsStore.cards ?: return null
-        if (fav.cardId != null) {
-            cards.firstOrNull { it.id == fav.cardId }?.let { return it }
-        }
-        return cards.firstOrNull { card ->
-            val lat = card.latitude
-            val lng = card.longitude
-            lat != null && lng != null &&
-                Math.abs(lat - fav.latitude) < 1e-9 &&
-                Math.abs(lng - fav.longitude) < 1e-9
-        }
-    }
-
-    private fun migrateLegacyFavoriteNames(favorites: MutableList<FavoritePlace>) {
-        if (PostcardsStore.cards == null) return
-        val lang = Loc.currentLang(this)
-        var changed = false
-        for (i in favorites.indices) {
-            val fav = favorites[i]
-            val card = findCard(fav) ?: continue
-            val topicName = PostcardsActivity.topicLabelFor(card.topic, lang)
-            val legacyName = getString(R.string.favorite_name, topicName, card.coord ?: "").trim()
-            var updated = fav
-            if (updated.name == legacyName) {
-                updated = updated.copy(name = card.name.ifEmpty { topicName })
-            }
-            if (updated.cardId == null) updated = updated.copy(cardId = card.id)
-            if (updated != fav) {
-                favorites[i] = updated
-                changed = true
-            }
-        }
-        if (changed) MockLocationState.saveFavorites(this, favorites)
-    }
-
-    private fun topicIcon(topic: String): View {
-        val res = PostcardsActivity.topicDrawableFor(topic)
-        if (res != null) {
-            return ImageView(this).apply {
-                setImageResource(res)
-                layoutParams = FrameLayout.LayoutParams(px(16), px(16), Gravity.CENTER)
-            }
-        }
-        return emojiText(PostcardsActivity.topicEmojiFor(topic))
-    }
-
-    private fun spotIcon(spot: String): View = when (spot) {
-        "mushroom" -> emojiText("🍄")
-        "flower" -> emojiText("🌸")
-        "hidden" -> ImageView(this).apply {
-            setImageResource(R.drawable.ic_detector)
-            layoutParams = FrameLayout.LayoutParams(px(16), px(16), Gravity.CENTER)
-        }
-        else -> emojiText("❓")
-    }
-
-    /**
-     * Spot icon "background" display: the name/coordinate box gets the
-     * spot tint with the mushroom/flower/hidden/unknown icon repeating
-     * behind the text, same as the website card info area and the
-     * Postcards page content background.
-     */
-    private fun applySpotInfoBackground(info: LinearLayout, card: Postcard) {
-        val spot = if (card.spot in SPOT_BG) card.spot else "unknown"
-        info.background = spotContentBackground(spot)
-        info.setPadding(px(10), px(8), px(10), px(8))
-        info.clipToOutline = true
-        info.outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(
-                    0, 0, view.width, view.height, px(10).toFloat()
-                )
-            }
-        }
-    }
-
-    private fun emojiText(emoji: String): TextView = TextView(this).apply {
-        text = emoji
-        textSize = 12f
-        includeFontPadding = false
-        gravity = Gravity.CENTER
-        layoutParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.CENTER
+    private fun buildRow(fav: FavoritePlace): LinearLayout =
+        FavoriteRowUi.buildPlaceRow(
+            this, fav, findCard(fav),
+            getFavShowPostcardImage(), getFavShowCategoryIcon(), getFavSpotIconMode(),
+            onClick = { useFavorite(fav) },
+            onEdit = { editFavoriteName(fav) },
+            onRemove = { confirmRemoveFavorite(fav) }
         )
-    }
-
-    private fun iconChip(child: View): FrameLayout = FrameLayout(this).apply {
-        setBackgroundResource(R.drawable.bg_chip)
-        setPadding(px(4), px(4), px(4), px(4))
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        addView(child)
-    }
 
     private fun useFavorite(fav: FavoritePlace) {
         MockLocationState.saveLastLocation(this, fav.latitude, fav.longitude)
