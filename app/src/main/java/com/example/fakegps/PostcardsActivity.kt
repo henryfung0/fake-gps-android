@@ -222,6 +222,7 @@ class PostcardsActivity : Activity() {
         prefs = getSharedPreferences("henrypc_sync", Context.MODE_PRIVATE)
         loadLocalState()
         buildUi()
+        updateSettingsUi() // Set tab text immediately
         val fromLogin = handleAuthIntent(intent)
         val cached = PostcardsStore.cards
         if (cached != null) {
@@ -663,7 +664,7 @@ class PostcardsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) }
             styleButton(this)
             setOnClickListener {
-                TabSwitch.to(this@PostcardsActivity, SettingsCategoryActivity::class.java)
+                TabSwitch.to(this@PostcardsActivity, SettingsActivity::class.java)
             }
         }
         tabs.addView(mapTabBtn); tabs.addView(postcardsTabBtn); tabs.addView(settingsTabBtn)
