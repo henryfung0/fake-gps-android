@@ -3,7 +3,13 @@ package com.example.fakegps
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.text.TextUtils
@@ -279,49 +285,64 @@ class FavoritesActivity : Activity() {
     }
 
     private fun spotIconBackground(card: Postcard?): FrameLayout {
+        val spot = card?.spot ?: "unknown"
         val box = FrameLayout(this).apply {
-            setBackgroundResource(R.drawable.bg_thumb)
+            background = spotContentBackground(spot)
             clipToOutline = true
             layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply {
                 marginEnd = px(10)
             }
         }
-        val placeholder = ImageView(this).apply {
-            setImageResource(R.drawable.ic_pin)
-            setColorFilter(getColor(R.color.text_secondary))
-            layoutParams = FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER)
+        val spotEmoji = when (spot) {
+            "mushroom" -> "🍄"
+            "flower" -> "🌸"
+            "hidden" -> "🔍"
+            else -> "❓"
         }
-        box.addView(placeholder)
-        if (card != null && PostcardImages.url(card) != null) {
-            val key = PostcardImages.cacheKey(card)
-            val image = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-                visibility = View.GONE
-                tag = key
-            }
-            box.addView(image)
-            val cached = PostcardImages.cached(card)
-            if (cached != null) {
-                image.setImageBitmap(cached)
-                image.visibility = View.VISIBLE
-                placeholder.visibility = View.GONE
-            } else {
-                PostcardImages.load(card) { bitmap ->
-                    if (isFinishing || isDestroyed) return@load
-                    if (image.tag == key) {
-                        image.setImageBitmap(bitmap)
-                        image.visibility = View.VISIBLE
-                        placeholder.visibility = View.GONE
-                    }
-                }
-            }
+        val emojiView = TextView(this).apply {
+            text = spotEmoji
+            textSize = 20f
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER
+            )
         }
+        box.addView(emojiView)
         return box
     }
+
+    private fun spotContentBackground(spot: String): LayerDrawable {
+        val color = SPOT_BG[spot] ?: SPOT_BG["unknown"]!!
+        val colorDrawable = ColorDrawable(color)
+        val pattern = BitmapDrawable(resources, tileBitmap(spot)).apply {
+            tileModeX = Shader.TileMode.REPEAT
+            tileModeY = Shader.TileMode.REPEAT
+            alpha = 42
+        }
+        return LayerDrawable(arrayOf(colorDrawable, pattern))
+    }
+
+    private fun tileBitmap(spot: String): Bitmap {
+        val res = when (spot) {
+            "mushroom" -> R.drawable.ic_tile_mushroom
+            "flower" -> R.drawable.ic_tile_flower
+            "hidden" -> R.drawable.ic_tile_hidden
+            else -> R.drawable.ic_tile_unknown
+        }
+        val src = BitmapFactory.decodeResource(resources, res)
+        val size = px(72)
+        return Bitmap.createScaledBitmap(src, size, size, true)
+    }
+
+    private val SPOT_BG = mapOf(
+        "mushroom" to 0xFF3A2721.toInt(),
+        "flower" to 0xFF382431.toInt(),
+        "hidden" to 0xFF2C2942.toInt(),
+        "unknown" to 0xFF26313A.toInt()
+    )
 
     private fun emojiText(emoji: String): TextView = TextView(this).apply {
         text = emoji
