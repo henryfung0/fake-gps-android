@@ -13,7 +13,11 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -30,7 +34,7 @@ import kotlin.math.min
 /**
  * GPS-Joystick-style floating control shown over other apps while mocking:
  * a blue round button that expands into a joystick pad (drag to walk in any
- * direction), speed chips, quick favorites and Stop.
+ * direction), one-line km/h speed input, quick favorites and Stop.
  */
 class JoystickOverlay(
     private val context: Context,
@@ -50,7 +54,6 @@ class JoystickOverlay(
         private val PANEL_BG = Color.parseColor("#E60F172A")
         private val TEXT_MAIN = Color.WHITE
         private val TEXT_DIM = Color.parseColor("#B0BEC5")
-        private val SPEED_KMH = listOf(6, 12, 25, 50)
 
         fun canShow(context: Context): Boolean =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
@@ -96,7 +99,7 @@ class JoystickOverlay(
     private var root: FrameLayout? = null
     private var params: WindowManager.LayoutParams? = null
     private var coordText: TextView? = null
-    private var speedKmh: Int = SPEED_KMH.first()
+    private var speedKmh: Double = MockLocationState.loadJoystickSpeedKmh(context)
     private var expanded = false
 
     val isShowing: Boolean get() = root != null
@@ -266,33 +269,74 @@ class JoystickOverlay(
             }
         )
 
-        // Speed chips
+        // Speed: one line — [−] [ number ] km/h [+]
         val speedRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(10))
         }
-        val chips = mutableListOf<Button>()
-        for (kmh in SPEED_KMH) {
-            val chip = Button(context).apply {
-                text = "$kmh km/h"
-                textSize = 12f
-                minWidth = 0
-                minimumWidth = 0
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = dp(6) }
-            }
-            chip.setOnClickListener {
-                speedKmh = kmh
-                styleChips(chips)
-            }
-            chips.add(chip)
-            speedRow.addView(chip)
+        val speedInput = EditText(context).apply {
+            setText(formatSpeed(speedKmh))
+            textSize = 15f
+            setTextColor(TEXT_MAIN)
+            gravity = Gravity.CENTER
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_NUMBER or
+                InputType.TYPE_NUMBER_FLAG_DECIMAL
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            selectAllOnFocus = true
+            background = rounded(Color.parseColor("#37474F"))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            layoutParams = LinearLayout.LayoutParams(dp(76), LinearLayout.LayoutParams.WRAP_CONTENT)
         }
-        styleChips(chips)
+        fun applySpeedInput() {
+            val parsed = speedInput.text.toString().trim().toDoubleOrNull()
+            if (parsed != null && parsed > 0) {
+                speedKmh = parsed.coerceIn(0.1, 200.0)
+                MockLocationState.saveJoystickSpeedKmh(context, speedKmh)
+            }
+            speedInput.setText(formatSpeed(speedKmh))
+        }
+        speedInput.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) setOverlayFocusable(true) else {
+                applySpeedInput()
+                setOverlayFocusable(false)
+            }
+        }
+        speedInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                applySpeedInput()
+                speedInput.clearFocus()
+                true
+            } else false
+        }
+        fun stepButton(label: String, delta: Double): Button = Button(context).apply {
+            text = label
+            textSize = 16f
+            minWidth = 0
+            minimumWidth = 0
+            setTextColor(TEXT_MAIN)
+            background = rounded(BLUE)
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener {
+                speedKmh = (speedKmh + delta).coerceIn(0.1, 200.0)
+                MockLocationState.saveJoystickSpeedKmh(context, speedKmh)
+                speedInput.setText(formatSpeed(speedKmh))
+            }
+        }
+        speedRow.addView(stepButton("−", -1.0))
+        speedRow.addView(speedInput)
+        speedRow.addView(TextView(context).apply {
+            text = "km/h"
+            textSize = 13f
+            setTextColor(TEXT_DIM)
+            setPadding(dp(6), 0, dp(6), 0)
+        })
+        speedRow.addView(stepButton("+", 1.0))
         if (show("speed")) panel.addView(speedRow)
 
         // Favorites / Collected / Next favorite / Stop, each
@@ -401,11 +445,28 @@ class JoystickOverlay(
         return panel
     }
 
-    private fun styleChips(chips: List<Button>) {
-        for ((index, chip) in chips.withIndex()) {
-            val selected = SPEED_KMH[index] == speedKmh
-            chip.background = rounded(if (selected) BLUE else Color.parseColor("#37474F"))
-            chip.setTextColor(TEXT_MAIN)
+    private fun formatSpeed(kmh: Double): String =
+        if (kmh == kmh.toLong().toDouble()) kmh.toLong().toString()
+        else String.format(java.util.Locale.US, "%.1f", kmh)
+
+    /** Overlay is normally NOT_FOCUSABLE; the speed input needs the
+     *  keyboard, so focus is only enabled while editing it. */
+    private fun setOverlayFocusable(focusable: Boolean) {
+        val frame = root ?: return
+        val lp = params ?: return
+        lp.flags = if (focusable) {
+            lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        } else {
+            lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        }
+        try {
+            windowManager.updateViewLayout(frame, lp)
+        } catch (_: Exception) {
+        }
+        if (!focusable) {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE)
+                as? InputMethodManager
+            imm?.hideSoftInputFromWindow(frame.windowToken, 0)
         }
     }
 

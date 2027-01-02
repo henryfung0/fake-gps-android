@@ -260,6 +260,15 @@ object MockLocationState {
         "collected", "next_favorite", "stop", "open_app"
     )
 
+    fun loadJoystickSpeedKmh(context: Context): Double =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getFloat("joystick_speed_kmh", 6f).toDouble().coerceIn(0.1, 200.0)
+
+    fun saveJoystickSpeedKmh(context: Context, kmh: Double) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putFloat("joystick_speed_kmh", kmh.coerceIn(0.1, 200.0).toFloat()).apply()
+    }
+
     fun loadJoystickEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean("joystick_enabled", false)

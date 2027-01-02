@@ -279,7 +279,7 @@
     <string name="settings_joystick_show">Show on joystick panel</string>
     <string name="joystick_show_coordinate">Coordinate</string>
     <string name="joystick_show_pad">Joystick pad</string>
-    <string name="joystick_show_speed">Speed buttons</string>
+    <string name="joystick_show_speed">Speed input (km/h)</string>
     <string name="joystick_show_favorites">★ Favorites button</string>
     <string name="joystick_show_collected">Collected button (at a favorite)</string>
     <string name="joystick_show_next_favorite">⏭ Next favorite button</string>
