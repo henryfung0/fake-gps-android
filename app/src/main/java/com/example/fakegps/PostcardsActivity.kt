@@ -69,7 +69,8 @@ data class Postcard(
     val sheet: Int,
     val sx: Int,
     val sy: Int,
-    val addedAt: String
+    val addedAt: String,
+    val name: String = ""
 )
 
 object PostcardsStore {

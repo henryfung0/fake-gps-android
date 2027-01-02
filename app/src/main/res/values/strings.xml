@@ -81,6 +81,13 @@
     <string name="menu_columns">Columns</string>
     <string name="menu_hide">Hide</string>
     <string name="menu_favorite">Favorite</string>
+    <string name="menu_favorite_section">⭐ Favorite</string>
+    <string name="label_not_interested">Not interested</string>
+    <string name="label_others">Others</string>
+    <string name="action_not_interested">🚫 Not interested</string>
+    <string name="action_undo_not_interested">Undo not interested</string>
+    <string name="toast_not_interested">🚫 Not interested — drag again or undo to bring it back</string>
+    <string name="toast_undo_not_interested">Brought back</string>
     <string name="action_all">All</string>
     <string name="label_hide_collected">Hide collected</string>
     <string name="label_hide_error">Hide error</string>
