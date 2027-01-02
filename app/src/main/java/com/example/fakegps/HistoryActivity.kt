@@ -85,12 +85,19 @@ class HistoryActivity : Activity() {
 
     private fun buildRouteRow(route: SavedRoute, saved: Boolean): LinearLayout {
         val row = cardRow()
-        val summary = getString(
+        val baseSummary = getString(
             R.string.history_route_summary,
             profileLabel(route.profile),
             route.waypoints.size,
             route.speedKmh
         )
+        val summary = when (route.motion) {
+            MockLocationState.ROUTE_MOTION_ROUND_TRIP ->
+                baseSummary + " · " + getString(R.string.history_route_roundtrip, route.repeats)
+            MockLocationState.ROUTE_MOTION_LOOP ->
+                baseSummary + " · " + getString(R.string.history_route_loop, route.repeats)
+            else -> baseSummary
+        }
         val time = formatTime(route.createdAt)
         val label = TextView(this).apply {
             val title = if (saved && route.name.isNotEmpty()) {

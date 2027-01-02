@@ -42,6 +42,8 @@ class MockLocationService : Service() {
         const val EXTRA_JITTER = "extra_jitter"
         const val EXTRA_ROUTE_POINTS = "extra_route_points"
         const val EXTRA_ROUTE_SPEED_MPS = "extra_route_speed_mps"
+        const val EXTRA_ROUTE_RANDOM_MIN_MPS = "extra_route_random_min_mps"
+        const val EXTRA_ROUTE_RANDOM_MAX_MPS = "extra_route_random_max_mps"
 
         private const val TAG = "MockLocationService"
         private const val CHANNEL_ID = "mock_location_channel"
@@ -99,7 +101,9 @@ class MockLocationService : Service() {
             context: Context,
             points: List<GeoPoint>,
             speedKmh: Int,
-            jitter: Boolean
+            jitter: Boolean,
+            randomMinKmh: Int? = null,
+            randomMaxKmh: Int? = null
         ) {
             if (points.size < 2) return
             val array = JSONArray()
@@ -114,6 +118,10 @@ class MockLocationService : Service() {
                 putExtra(EXTRA_JITTER, jitter)
                 putExtra(EXTRA_ROUTE_POINTS, array.toString())
                 putExtra(EXTRA_ROUTE_SPEED_MPS, speedKmh.coerceAtLeast(1) / 3.6)
+                if (randomMinKmh != null && randomMaxKmh != null && randomMaxKmh > randomMinKmh) {
+                    putExtra(EXTRA_ROUTE_RANDOM_MIN_MPS, randomMinKmh.coerceAtLeast(1) / 3.6)
+                    putExtra(EXTRA_ROUTE_RANDOM_MAX_MPS, randomMaxKmh.coerceAtLeast(1) / 3.6)
+                }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -170,7 +178,19 @@ class MockLocationService : Service() {
     private var routeSpeedMps: Double = DEFAULT_ROUTE_SPEED_MPS
 
     @Volatile
-    private var routeStartMs: Long = 0L
+    private var routeRandomMinMps: Double = 0.0
+
+    @Volatile
+    private var routeRandomMaxMps: Double = 0.0
+
+    @Volatile
+    private var routeRandomNextChangeMs: Long = 0L
+
+    @Volatile
+    private var routeLastTickMs: Long = 0L
+
+    @Volatile
+    private var routeTraveledMeters: Double = 0.0
 
     @Volatile
     private var currentSpeedMps: Float = 0f
@@ -235,16 +255,37 @@ class MockLocationService : Service() {
                 } else {
                     DEFAULT_ROUTE_SPEED_MPS
                 }
+                val requestedMin = intent.getDoubleExtra(EXTRA_ROUTE_RANDOM_MIN_MPS, 0.0)
+                val requestedMax = intent.getDoubleExtra(EXTRA_ROUTE_RANDOM_MAX_MPS, 0.0)
+                val randomActive = requestedMin.isFinite() && requestedMax.isFinite() &&
+                    requestedMin > 0.0 && requestedMax > requestedMin
+                val randomMin = if (randomActive) requestedMin.coerceIn(0.5, 500.0 / 3.6) else 0.0
+                val randomMax = if (randomActive) requestedMax.coerceIn(0.5, 500.0 / 3.6) else 0.0
                 val cumulative = if (parsed.size >= 2) buildRouteCumulative(parsed) else DoubleArray(0)
                 if (parsed.size >= 2 && cumulative.last() > 0.0) {
+                    val nowMs = SystemClock.elapsedRealtime()
                     routePoints = parsed
                     routeCumulativeMeters = cumulative
                     routeTotalMeters = cumulative.last()
-                    routeSpeedMps = speed
-                    routeStartMs = SystemClock.elapsedRealtime()
+                    routeRandomMinMps = randomMin
+                    routeRandomMaxMps = if (randomMax > randomMin) randomMax else 0.0
+                    routeSpeedMps = if (routeRandomMaxMps > 0.0) {
+                        Random.nextDouble(routeRandomMinMps, routeRandomMaxMps)
+                    } else {
+                        speed
+                    }
+                    routeTraveledMeters = 0.0
+                    routeLastTickMs = nowMs
+                    routeRandomNextChangeMs = if (routeRandomMaxMps > 0.0) {
+                        nowMs + Random.nextLong(3000L, 8001L)
+                    } else {
+                        Long.MAX_VALUE
+                    }
                     routeActive = true
                 } else {
                     routeActive = false
+                    routeRandomMinMps = 0.0
+                    routeRandomMaxMps = 0.0
                 }
 
                 startForegroundWithType(buildNotification())
@@ -335,6 +376,10 @@ class MockLocationService : Service() {
         routePoints = emptyList()
         routeCumulativeMeters = DoubleArray(0)
         routeTotalMeters = 0.0
+        routeRandomMinMps = 0.0
+        routeRandomMaxMps = 0.0
+        routeRandomNextChangeMs = 0L
+        routeTraveledMeters = 0.0
         currentSpeedMps = 0f
         currentBearingDeg = 0f
         disableFlpMockMode()
@@ -614,8 +659,19 @@ class MockLocationService : Service() {
                 currentSpeedMps = 0f
                 currentBearingDeg = 0f
             } else {
-                val elapsedSec = (SystemClock.elapsedRealtime() - routeStartMs).coerceAtLeast(0L) / 1000.0
-                val traveled = elapsedSec * routeSpeedMps
+                val nowMs = SystemClock.elapsedRealtime()
+                if (nowMs >= routeRandomNextChangeMs) {
+                    if (routeRandomMaxMps > routeRandomMinMps) {
+                        routeSpeedMps = Random.nextDouble(routeRandomMinMps, routeRandomMaxMps)
+                        routeRandomNextChangeMs = nowMs + Random.nextLong(3000L, 8001L)
+                    } else {
+                        routeRandomNextChangeMs = Long.MAX_VALUE
+                    }
+                }
+                val dtSec = (nowMs - routeLastTickMs).coerceIn(0L, 5000L) / 1000.0
+                routeLastTickMs = nowMs
+                routeTraveledMeters += dtSec * routeSpeedMps
+                val traveled = routeTraveledMeters
                 if (traveled >= routeTotalMeters) {
                     val last = points.last()
                     targetLat = last.latitude

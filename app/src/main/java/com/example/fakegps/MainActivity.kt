@@ -76,6 +76,11 @@ class MainActivity : Activity() {
     private lateinit var routePanel: LinearLayout
     private lateinit var routeGenBtn: Button
     private lateinit var routeSpeedBtn: Button
+    private lateinit var routeMotionBtn: Button
+    private lateinit var routeRepeatRow: LinearLayout
+    private lateinit var routeRepeatMinusBtn: Button
+    private lateinit var routeRepeatCount: TextView
+    private lateinit var routeRepeatPlusBtn: Button
     private lateinit var routeSaveBtn: Button
 
     private var selectedLat: Double = MockStatus.DEFAULT_LAT
@@ -100,6 +105,9 @@ class MainActivity : Activity() {
     private var routePoints: List<GeoPoint> = emptyList()
     private var routeProfile: String = MockLocationState.ROUTE_PROFILE_CAR
     private var routeSpeedKmh: Int = 30
+    private var routeMotion: String = MockLocationState.ROUTE_MOTION_ONE_WAY
+    private var routeRepeats: Int = 1
+    private var routeRandomThisSession: Boolean? = null
     private var routeFetchSeq: Int = 0
     private var routeFetching: Boolean = false
 
@@ -227,6 +235,11 @@ class MainActivity : Activity() {
         routePanel = findViewById(R.id.routePanel)
         routeGenBtn = findViewById(R.id.routeGenBtn)
         routeSpeedBtn = findViewById(R.id.routeSpeedBtn)
+        routeMotionBtn = findViewById(R.id.routeMotionBtn)
+        routeRepeatRow = findViewById(R.id.routeRepeatRow)
+        routeRepeatMinusBtn = findViewById(R.id.routeRepeatMinusBtn)
+        routeRepeatCount = findViewById(R.id.routeRepeatCount)
+        routeRepeatPlusBtn = findViewById(R.id.routeRepeatPlusBtn)
         routeSaveBtn = findViewById(R.id.routeSaveBtn)
     }
 
@@ -339,6 +352,9 @@ class MainActivity : Activity() {
             generateRouteForProfile(nextProfile)
         }
         routeSpeedBtn.setOnClickListener { showRouteSpeedDialog() }
+        routeMotionBtn.setOnClickListener { cycleRouteMotion() }
+        routeRepeatMinusBtn.setOnClickListener { changeRouteRepeats(-1) }
+        routeRepeatPlusBtn.setOnClickListener { changeRouteRepeats(1) }
         routeSaveBtn.setOnClickListener { showSaveRouteDialog() }
 
         centerMapBtn.setOnClickListener {
@@ -788,6 +804,7 @@ class MainActivity : Activity() {
             MockLocationState.pendingRoute = null
             loadSavedRoute(pending)
         }
+        updateRouteUi()
     }
 
     private fun isMockLocationAllowed(): Boolean {
@@ -957,11 +974,15 @@ class MainActivity : Activity() {
         routeWaypoints.clear()
         routePoints = emptyList()
         routeProfile = MockLocationState.ROUTE_PROFILE_CAR
+        routeMotion = MockLocationState.ROUTE_MOTION_ONE_WAY
+        routeRepeats = 1
+        routeRandomThisSession = null
         routeFetchSeq++
         routeFetching = false
         hideLocationPopup()
         routeBtn.setBackgroundResource(R.drawable.bg_button_blue)
         routeBtn.setTextColor(Color.WHITE)
+        routeRandomThisSession = null
         updateRouteUi()
         mapWebView.evaluateJavascript("setRouteMode(true);", null)
         mapWebView.evaluateJavascript(
@@ -988,8 +1009,35 @@ class MainActivity : Activity() {
 
     private fun updateRouteUi() {
         routePanel.visibility = if (routeMode) View.VISIBLE else View.GONE
-        routeSpeedBtn.text = getString(R.string.route_speed_btn, routeSpeedKmh)
-        routeGenBtn.isEnabled = !routeFetching
+        val useRandom = routeRandomThisSession == true || (routeRandomThisSession == null && MockLocationState.loadRandomSpeedEnabled(this, routeProfile))
+        if (useRandom) {
+            routeSpeedBtn.text = getString(
+                R.string.route_speed_random_btn,
+                MockLocationState.loadRandomSpeedMinKmh(this, routeProfile),
+                MockLocationState.loadRandomSpeedMaxKmh(this, routeProfile)
+            )
+            routeSpeedBtn.isEnabled = false
+            routeSpeedBtn.alpha = 0.6f
+        } else {
+            routeSpeedBtn.text = getString(R.string.route_speed_btn, routeSpeedKmh)
+            routeSpeedBtn.isEnabled = true
+            routeSpeedBtn.alpha = 1f
+        }
+        routeMotionBtn.text = getString(
+            when (routeMotion) {
+                MockLocationState.ROUTE_MOTION_ROUND_TRIP -> R.string.route_motion_btn_roundtrip
+                MockLocationState.ROUTE_MOTION_LOOP -> R.string.route_motion_btn_loop
+                else -> R.string.route_motion_btn_oneway
+            }
+        )
+        val showRepeat = routeMotion != MockLocationState.ROUTE_MOTION_ONE_WAY
+        routeRepeatRow.visibility = if (showRepeat) View.VISIBLE else View.GONE
+        routeRepeatCount.text = getString(R.string.route_repeat_btn, routeRepeats)
+        routeRepeatMinusBtn.isEnabled = routeRepeats > 1
+        routeRepeatMinusBtn.alpha = if (routeRepeats > 1) 1f else 0.45f
+        routeRepeatPlusBtn.isEnabled = routeRepeats < 999
+        routeGenBtn.isEnabled = !routeFetching && routeWaypoints.size >= 2
+        routeGenBtn.visibility = if (routeWaypoints.size >= 2) View.VISIBLE else View.GONE
         routeSaveBtn.isEnabled = !routeFetching
         val isCar = routeProfile == MockLocationState.ROUTE_PROFILE_CAR
         routeGenBtn.text = getString(
@@ -1111,14 +1159,15 @@ class MainActivity : Activity() {
     ) {
         routePoints = points
         routeProfile = profile
-        routeSpeedKmh = if (profile == MockLocationState.ROUTE_PROFILE_FOOT) 5 else 30
+        routeSpeedKmh = MockLocationState.loadDefaultRouteSpeedKmh(this, profile)
         MockLocationState.saveRouteSpeedKmh(this, routeSpeedKmh)
         updateRouteUi()
         setRoutePolylineOnMap(points)
-        val km = distanceMeters / 1000.0
+        val totalMeters = routeDistanceMeters(expandRoutePoints(points, routeMotion, routeRepeats))
+        val km = totalMeters / 1000.0
         val speedMps = routeSpeedKmh / 3.6
         val minutes = if (speedMps > 0) {
-            (distanceMeters / speedMps / 60.0).toInt().coerceAtLeast(1)
+            (totalMeters / speedMps / 60.0).toInt().coerceAtLeast(1)
         } else {
             0
         }
@@ -1153,19 +1202,63 @@ class MainActivity : Activity() {
     }
 
     private fun showRouteSpeedDialog() {
-        val presets = intArrayOf(5, 10, 15, 30, 50, 80, 100)
-        val labels = presets.map { getString(R.string.route_speed_option, it) }.toTypedArray()
-        val checked = presets.indexOf(routeSpeedKmh)
+        val isRandom = routeRandomThisSession == true || (routeRandomThisSession == null && MockLocationState.loadRandomSpeedEnabled(this, routeProfile))
+        val presets = intArrayOf(-1, 5, 10, 15, 30, 50, 80, 100)  // -1 = Random
+        val labels = presets.map {
+            if (it == -1) getString(R.string.route_speed_random) else getString(R.string.route_speed_option, it)
+        }.toTypedArray()
+        val checked = if (isRandom) 0 else (presets.indexOf(routeSpeedKmh).coerceAtLeast(0))
         AlertDialog.Builder(this)
             .setTitle(R.string.dialog_route_speed_title)
             .setSingleChoiceItems(labels, checked) { dialog, which ->
-                routeSpeedKmh = presets[which]
-                MockLocationState.saveRouteSpeedKmh(this, routeSpeedKmh)
+                if (presets[which] == -1) {
+                    routeRandomThisSession = true
+                } else {
+                    routeSpeedKmh = presets[which]
+                    routeRandomThisSession = false
+                }
                 updateRouteUi()
                 dialog.dismiss()
             }
             .setNegativeButton(R.string.btn_cancel, null)
             .show()
+    }
+
+    private fun cycleRouteMotion() {
+        routeMotion = when (routeMotion) {
+            MockLocationState.ROUTE_MOTION_ONE_WAY -> MockLocationState.ROUTE_MOTION_ROUND_TRIP
+            MockLocationState.ROUTE_MOTION_ROUND_TRIP -> MockLocationState.ROUTE_MOTION_LOOP
+            else -> MockLocationState.ROUTE_MOTION_ONE_WAY
+        }
+        if (routeMotion == MockLocationState.ROUTE_MOTION_ONE_WAY) routeRepeats = 1
+        updateRouteUi()
+    }
+
+    private fun changeRouteRepeats(delta: Int) {
+        routeRepeats = (routeRepeats + delta).coerceIn(1, 999)
+        updateRouteUi()
+    }
+
+    private fun expandRoutePoints(
+        base: List<GeoPoint>,
+        motion: String,
+        repeats: Int
+    ): List<GeoPoint> {
+        if (base.size < 2 || motion == MockLocationState.ROUTE_MOTION_ONE_WAY) return base
+        val count = repeats.coerceIn(1, 999)
+        val out = ArrayList<GeoPoint>()
+        if (motion == MockLocationState.ROUTE_MOTION_ROUND_TRIP) {
+            val trip = base + base.dropLast(1).reversed()
+            for (i in 0 until count) {
+                if (out.isEmpty()) out.addAll(trip) else out.addAll(trip.drop(1))
+            }
+        } else {
+            val cycle = if (base.first() == base.last()) base else base + base.first()
+            for (i in 0 until count) {
+                if (out.isEmpty()) out.addAll(cycle) else out.addAll(cycle.drop(1))
+            }
+        }
+        return out
     }
 
     private fun showSaveRouteDialog() {
@@ -1192,7 +1285,9 @@ class MainActivity : Activity() {
                     waypoints = routeWaypoints.toList(),
                     points = points,
                     speedKmh = routeSpeedKmh,
-                    createdAt = System.currentTimeMillis()
+                    createdAt = System.currentTimeMillis(),
+                    motion = routeMotion,
+                    repeats = routeRepeats
                 )
                 val routes = MockLocationState.loadSavedRoutes(this)
                 routes.add(route)
@@ -1225,11 +1320,20 @@ class MainActivity : Activity() {
             waypoints = routeWaypoints.toList(),
             points = points,
             speedKmh = routeSpeedKmh,
-            createdAt = System.currentTimeMillis()
+            createdAt = System.currentTimeMillis(),
+            motion = routeMotion,
+            repeats = routeRepeats
         )
         MockLocationState.addRecentRoute(this, route)
+        val expanded = expandRoutePoints(points, routeMotion, routeRepeats)
+        val useRandom = routeRandomThisSession == true || (routeRandomThisSession == null && MockLocationState.loadRandomSpeedEnabled(this, routeProfile))
         MockLocationService.startRoute(
-            this, points, routeSpeedKmh, MockLocationState.loadJitterEnabled(this)
+            this,
+            expanded,
+            routeSpeedKmh,
+            MockLocationState.loadJitterEnabled(this),
+            if (useRandom) MockLocationState.loadRandomSpeedMinKmh(this, routeProfile) else null,
+            if (useRandom) MockLocationState.loadRandomSpeedMaxKmh(this, routeProfile) else null
         )
         Toast.makeText(this, R.string.toast_route_started, Toast.LENGTH_SHORT).show()
     }
@@ -1241,12 +1345,15 @@ class MainActivity : Activity() {
         routePoints = if (route.points.size >= 2) route.points else route.waypoints
         routeProfile = route.profile
         routeSpeedKmh = route.speedKmh
+        routeMotion = route.motion
+        routeRepeats = route.repeats
         MockLocationState.saveRouteSpeedKmh(this, routeSpeedKmh)
         routeFetchSeq++
         routeFetching = false
         hideLocationPopup()
         routeBtn.setBackgroundResource(R.drawable.bg_button_blue)
         routeBtn.setTextColor(Color.WHITE)
+        routeRandomThisSession = null
         updateRouteUi()
         mapWebView.evaluateJavascript("setRouteMode(true);", null)
         mapWebView.evaluateJavascript(

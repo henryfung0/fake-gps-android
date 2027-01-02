@@ -23,7 +23,9 @@ data class SavedRoute(
     val waypoints: List<GeoPoint>,
     val points: List<GeoPoint>,
     val speedKmh: Int,
-    val createdAt: Long = 0L
+    val createdAt: Long = 0L,
+    val motion: String = MockLocationState.ROUTE_MOTION_ONE_WAY,
+    val repeats: Int = 1
 )
 
 data class RecentCoordinate(
@@ -68,11 +70,29 @@ object MockLocationState {
     private const val KEY_RECENT_ROUTES = "recent_routes_json"
     private const val KEY_RECENT_COORDS = "recent_coords_json"
     private const val KEY_ROUTE_SPEED_KMH = "route_speed_kmh"
+    private const val KEY_ROUTE_SPEED_CAR_KMH = "route_speed_car_kmh"
+    private const val KEY_ROUTE_SPEED_FOOT_KMH = "route_speed_foot_kmh"
+    private const val KEY_RANDOM_SPEED_CAR_ENABLED = "random_speed_car_enabled"
+    private const val KEY_RANDOM_SPEED_FOOT_ENABLED = "random_speed_foot_enabled"
+    private const val KEY_RANDOM_SPEED_CAR_MIN_KMH = "random_speed_car_min_kmh"
+    private const val KEY_RANDOM_SPEED_CAR_MAX_KMH = "random_speed_car_max_kmh"
+    private const val KEY_RANDOM_SPEED_FOOT_MIN_KMH = "random_speed_foot_min_kmh"
+    private const val KEY_RANDOM_SPEED_FOOT_MAX_KMH = "random_speed_foot_max_kmh"
     private const val MAX_RECENT_ROUTES = 20
     private const val MAX_RECENT_COORDS = 50
     private const val DEFAULT_ROUTE_SPEED_KMH = 30
+    const val DEFAULT_ROUTE_SPEED_CAR_KMH = 30
+    const val DEFAULT_ROUTE_SPEED_FOOT_KMH = 5
+    const val DEFAULT_RANDOM_CAR_MIN_KMH = 20
+    const val DEFAULT_RANDOM_CAR_MAX_KMH = 60
+    const val DEFAULT_RANDOM_FOOT_MIN_KMH = 3
+    const val DEFAULT_RANDOM_FOOT_MAX_KMH = 6
     const val ROUTE_PROFILE_FOOT = "foot"
     const val ROUTE_PROFILE_CAR = "car"
+    const val ROUTE_MOTION_ONE_WAY = "oneway"
+    const val ROUTE_MOTION_ROUND_TRIP = "roundtrip"
+    const val ROUTE_MOTION_LOOP = "loop"
+    private val ROUTE_MOTIONS = setOf(ROUTE_MOTION_ONE_WAY, ROUTE_MOTION_ROUND_TRIP, ROUTE_MOTION_LOOP)
 
     // Handoff from HistoryActivity to MainActivity for loading a route.
     @Volatile
@@ -230,7 +250,9 @@ object MockLocationState {
             it.profile == entry.profile &&
                 it.waypoints == entry.waypoints &&
                 it.points == entry.points &&
-                it.speedKmh == entry.speedKmh
+                it.speedKmh == entry.speedKmh &&
+                it.motion == entry.motion &&
+                it.repeats == entry.repeats
         }
         list.add(0, entry)
         saveRecentRoutes(context, list)
@@ -297,6 +319,87 @@ object MockLocationState {
             .apply()
     }
 
+    fun loadDefaultRouteSpeedKmh(context: Context, profile: String): Int {
+        val isFoot = profile == ROUTE_PROFILE_FOOT
+        val key = if (isFoot) KEY_ROUTE_SPEED_FOOT_KMH else KEY_ROUTE_SPEED_CAR_KMH
+        val fallback = if (isFoot) DEFAULT_ROUTE_SPEED_FOOT_KMH else DEFAULT_ROUTE_SPEED_CAR_KMH
+        val value = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(key, fallback)
+        return if (value in 1..500) value else fallback
+    }
+
+    fun saveDefaultRouteSpeedKmh(context: Context, profile: String, kmh: Int) {
+        if (kmh !in 1..500) return
+        val key = if (profile == ROUTE_PROFILE_FOOT) KEY_ROUTE_SPEED_FOOT_KMH else KEY_ROUTE_SPEED_CAR_KMH
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(key, kmh)
+            .apply()
+    }
+
+    fun loadRandomSpeedEnabled(context: Context, profile: String): Boolean {
+        val isFoot = profile == ROUTE_PROFILE_FOOT
+        val key = if (isFoot) KEY_RANDOM_SPEED_FOOT_ENABLED else KEY_RANDOM_SPEED_CAR_ENABLED
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(key, false)
+    }
+
+    fun saveRandomSpeedEnabled(context: Context, profile: String, enabled: Boolean) {
+        val isFoot = profile == ROUTE_PROFILE_FOOT
+        val key = if (isFoot) KEY_RANDOM_SPEED_FOOT_ENABLED else KEY_RANDOM_SPEED_CAR_ENABLED
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(key, enabled)
+            .apply()
+    }
+
+    fun loadRandomSpeedMinKmh(context: Context, profile: String): Int {
+        val isFoot = profile == ROUTE_PROFILE_FOOT
+        val key = if (isFoot) KEY_RANDOM_SPEED_FOOT_MIN_KMH else KEY_RANDOM_SPEED_CAR_MIN_KMH
+        val fallback = if (isFoot) DEFAULT_RANDOM_FOOT_MIN_KMH else DEFAULT_RANDOM_CAR_MIN_KMH
+        val value = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(key, fallback)
+        return if (value in 1..500) value else fallback
+    }
+
+    fun loadRandomSpeedMaxKmh(context: Context, profile: String): Int {
+        val isFoot = profile == ROUTE_PROFILE_FOOT
+        val key = if (isFoot) KEY_RANDOM_SPEED_FOOT_MAX_KMH else KEY_RANDOM_SPEED_CAR_MAX_KMH
+        val fallback = if (isFoot) DEFAULT_RANDOM_FOOT_MAX_KMH else DEFAULT_RANDOM_CAR_MAX_KMH
+        val min = loadRandomSpeedMinKmh(context, profile)
+        val value = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(key, fallback)
+        return if (value in 1..500 && value > min) value else maxOf(fallback, min + 1)
+    }
+
+    fun saveRandomSpeedMinKmh(context: Context, profile: String, kmh: Int) {
+        if (kmh !in 1..500) return
+        if (kmh >= loadRandomSpeedMaxKmh(context, profile)) return
+        val key = if (profile == ROUTE_PROFILE_FOOT) {
+            KEY_RANDOM_SPEED_FOOT_MIN_KMH
+        } else {
+            KEY_RANDOM_SPEED_CAR_MIN_KMH
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(key, kmh)
+            .apply()
+    }
+
+    fun saveRandomSpeedMaxKmh(context: Context, profile: String, kmh: Int) {
+        if (kmh !in 1..500) return
+        if (kmh <= loadRandomSpeedMinKmh(context, profile)) return
+        val key = if (profile == ROUTE_PROFILE_FOOT) {
+            KEY_RANDOM_SPEED_FOOT_MAX_KMH
+        } else {
+            KEY_RANDOM_SPEED_CAR_MAX_KMH
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(key, kmh)
+            .apply()
+    }
+
     private fun sameCoordinate(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Boolean {
         return kotlin.math.abs(lat1 - lat2) < 1e-5 && kotlin.math.abs(lng1 - lng2) < 1e-5
     }
@@ -334,6 +437,8 @@ object MockLocationState {
         .put("profile", route.profile)
         .put("speedKmh", route.speedKmh)
         .put("createdAt", route.createdAt)
+        .put("motion", route.motion)
+        .put("repeats", route.repeats)
         .put("waypoints", pointsToJson(route.waypoints))
         .put("points", pointsToJson(route.points))
 
@@ -342,11 +447,15 @@ object MockLocationState {
         val profile = obj.optString("profile", ROUTE_PROFILE_CAR).ifEmpty { ROUTE_PROFILE_CAR }
         val speedKmh = obj.optInt("speedKmh", DEFAULT_ROUTE_SPEED_KMH).coerceIn(1, 500)
         val createdAt = obj.optLong("createdAt", 0L)
+        val motion = obj.optString("motion", ROUTE_MOTION_ONE_WAY).let {
+            if (it in ROUTE_MOTIONS) it else ROUTE_MOTION_ONE_WAY
+        }
+        val repeats = obj.optInt("repeats", 1).coerceIn(1, 999)
         val waypoints = pointsFromJson(obj.optJSONArray("waypoints"))
         val points = pointsFromJson(obj.optJSONArray("points"))
         if (waypoints.size < 2) return null
         val geometry = if (points.size >= 2) points else waypoints
-        return SavedRoute(name, profile, waypoints, geometry, speedKmh, createdAt)
+        return SavedRoute(name, profile, waypoints, geometry, speedKmh, createdAt, motion, repeats)
     }
 
     private fun pointsToJson(points: List<GeoPoint>): JSONArray {

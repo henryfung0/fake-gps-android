@@ -156,6 +156,19 @@
     <string name="action_generate_route_car">🚗 ルートを生成</string>
     <string name="action_generate_route_walk">🚶 ルートを生成</string>
     <string name="route_speed_btn">速度: %1$d km/h</string>
+    <string name="route_speed_random_btn">速度: ランダム %1$d–%2$d km/h</string>
+    <string name="route_speed_random">ランダム</string>
+    <string name="route_motion_btn_oneway">➡️ 片道</string>
+    <string name="route_motion_btn_roundtrip">🔁 往復</string>
+    <string name="route_motion_btn_loop">🔄 周回</string>
+    <string name="route_repeat_btn">回数: %1$d×</string>
+    <string name="dialog_route_motion_title">移動方式</string>
+    <string name="route_motion_oneway">片道（開始 → 終了）</string>
+    <string name="route_motion_roundtrip">往復（行きと帰り）</string>
+    <string name="route_motion_loop">周回（開始地点に戻る）</string>
+    <string name="dialog_route_repeat_title">繰り返し回数</string>
+    <string name="history_route_roundtrip">往復 ×%1$d</string>
+    <string name="history_route_loop">周回 ×%1$d</string>
     <string name="action_save_route">★ ルート保存</string>
     <string name="dialog_route_speed_title">ルートの速度</string>
     <string name="route_speed_option">%1$d km/h</string>
@@ -204,5 +217,16 @@
     <string name="launch_page_postcards">ポストカード</string>
     <string name="jitter_help_title">±2m のずれとは？</string>
     <string name="jitter_help_message">モック位置を更新するたびに最大 ±2m のランダムなずれを加えます。GPS がわずかに動くことを前提とするアプリでも動作します。オフにすると選択した正確な位置を通知します。</string>
+    <string name="settings_route_speed">🚗 ルート速度</string>
+    <string name="settings_default_car_speed">車の既定速度</string>
+    <string name="settings_default_foot_speed">徒歩の既定速度</string>
+    <string name="settings_random_speed">🎲 ランダム速度</string>
+    <string name="settings_random_speed_help_title">ランダム速度とは？</string>
+    <string name="settings_random_speed_help_message">車と徒歩それぞれに設定した最小～最大速度の範囲で、数秒ごとにルート速度をランダムに変化させ、実際の運転や歩行に近づけます。有効中はルートごとの速度設定の代わりに使われます。</string>
+    <string name="settings_random_speed_car">🚗 車のランダム速度</string>
+    <string name="settings_random_speed_foot">🚶 徒歩のランダム速度</string>
+    <string name="settings_random_speed_min">最小</string>
+    <string name="settings_random_speed_max">最大</string>
+    <string name="toast_speed_range_invalid">最大速度は最小速度より大きくしてください</string>
     <string name="dialog_ok">OK</string>
 </resources>

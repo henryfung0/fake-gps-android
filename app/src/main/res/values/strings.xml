@@ -129,6 +129,17 @@
     <string name="action_generate_route_car">🚗 Generate route</string>
     <string name="action_generate_route_walk">🚶 Generate route</string>
     <string name="route_speed_btn">Speed: %1$d km/h</string>
+    <string name="route_speed_random_btn">Speed: %1$d–%2$d km/h random</string>
+    <string name="route_speed_random">Random</string>
+    <string name="route_motion_btn_oneway">➡️ One-way</string>
+    <string name="route_motion_btn_roundtrip">🔁 Round trip</string>
+    <string name="route_motion_btn_loop">🔄 Loop</string>
+    <string name="route_repeat_btn">Repeat: %1$d×</string>
+    <string name="dialog_route_motion_title">Movement</string>
+    <string name="route_motion_oneway">One-way (start → end)</string>
+    <string name="route_motion_roundtrip">Round trip (there and back)</string>
+    <string name="route_motion_loop">Loop (circle back to start)</string>
+    <string name="dialog_route_repeat_title">Repeat count</string>
     <string name="action_save_route">★ Save route</string>
     <string name="dialog_route_speed_title">Route speed</string>
     <string name="route_speed_option">%1$d km/h</string>
@@ -149,6 +160,8 @@
     <string name="history_recent_coords">Recent coordinates</string>
     <string name="history_empty">No history yet</string>
     <string name="history_route_summary">%1$s · %2$d pts · %3$d km/h</string>
+    <string name="history_route_roundtrip">Round trip ×%1$d</string>
+    <string name="history_route_loop">Loop ×%1$d</string>
     <string name="profile_shortest">Shortest</string>
     <string name="profile_car">Car</string>
     <string name="toast_route_removed">Route removed</string>
@@ -204,5 +217,16 @@
     <string name="launch_page_postcards">Postcards</string>
     <string name="jitter_help_title">What is ±2m drift?</string>
     <string name="jitter_help_message">Adds a small random offset of up to ±2 meters to every mock location update, so apps that expect GPS to slightly move keep working. Turn it off to report the exact selected point.</string>
+    <string name="settings_route_speed">🚗 Route speed</string>
+    <string name="settings_default_car_speed">Car default speed</string>
+    <string name="settings_default_foot_speed">Walk default speed</string>
+    <string name="settings_random_speed">🎲 Random speed</string>
+    <string name="settings_random_speed_help_title">What is random speed?</string>
+    <string name="settings_random_speed_help_message">Varies the route speed randomly between the minimum and maximum speeds (set separately for car and walking) every few seconds, so movement looks more like real driving or walking. While enabled, it replaces the per-route speed setting.</string>
+    <string name="settings_random_speed_car">🚗 Car random speed</string>
+    <string name="settings_random_speed_foot">🚶 Walk random speed</string>
+    <string name="settings_random_speed_min">Min</string>
+    <string name="settings_random_speed_max">Max</string>
+    <string name="toast_speed_range_invalid">Max speed must be greater than min speed</string>
     <string name="dialog_ok">OK</string>
 </resources>

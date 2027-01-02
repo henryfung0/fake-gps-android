@@ -156,6 +156,19 @@
     <string name="action_generate_route_car">🚗 產生路線</string>
     <string name="action_generate_route_walk">🚶 產生路線</string>
     <string name="route_speed_btn">速度：%1$d km/h</string>
+    <string name="route_speed_random_btn">速度：隨機 %1$d–%2$d km/h</string>
+    <string name="route_speed_random">隨機</string>
+    <string name="route_motion_btn_oneway">➡️ 單程</string>
+    <string name="route_motion_btn_roundtrip">🔁 往返</string>
+    <string name="route_motion_btn_loop">🔄 環狀</string>
+    <string name="route_repeat_btn">重複：%1$d 次</string>
+    <string name="dialog_route_motion_title">移動方式</string>
+    <string name="route_motion_oneway">單程（起點 → 終點）</string>
+    <string name="route_motion_roundtrip">往返（去程與回程）</string>
+    <string name="route_motion_loop">環狀（繞回起點）</string>
+    <string name="dialog_route_repeat_title">重複次數</string>
+    <string name="history_route_roundtrip">往返 ×%1$d</string>
+    <string name="history_route_loop">環狀 ×%1$d</string>
     <string name="action_save_route">★ 儲存路線</string>
     <string name="dialog_route_speed_title">路線速度</string>
     <string name="route_speed_option">%1$d km/h</string>
@@ -204,5 +217,16 @@
     <string name="launch_page_postcards">明信片</string>
     <string name="jitter_help_title">什麼是 ±2m 漂移？</string>
     <string name="jitter_help_message">每次更新模擬位置時，都會加入最多 ±2 公尺的隨機偏移，讓需要 GPS 輕微移動的 App 能正常運作。關閉後會回報精確的所選位置。</string>
+    <string name="settings_route_speed">🚗 路線速度</string>
+    <string name="settings_default_car_speed">汽車預設速度</string>
+    <string name="settings_default_foot_speed">步行預設速度</string>
+    <string name="settings_random_speed">🎲 隨機速度</string>
+    <string name="settings_random_speed_help_title">什麼是隨機速度？</string>
+    <string name="settings_random_speed_help_message">在汽車與步行各自設定的最低與最高速度之間，每隔幾秒隨機變換路線速度，讓移動更像真實開車或步行。啟用期間會取代各路線的速度設定。</string>
+    <string name="settings_random_speed_car">🚗 汽車隨機速度</string>
+    <string name="settings_random_speed_foot">🚶 步行隨機速度</string>
+    <string name="settings_random_speed_min">最低</string>
+    <string name="settings_random_speed_max">最高</string>
+    <string name="toast_speed_range_invalid">最高速度必須大於最低速度</string>
     <string name="dialog_ok">確定</string>
 </resources>
