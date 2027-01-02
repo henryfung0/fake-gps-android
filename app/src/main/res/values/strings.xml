@@ -219,6 +219,13 @@
     <string name="map_style_dark">Dark</string>
     <string name="map_style_topo">Topo</string>
     <string name="map_style_satellite">Satellite</string>
+    <string name="settings_popup_arrow_color">▼ Arrow color</string>
+    <string name="settings_popup_show">👁️ Show in popup</string>
+    <string name="popup_show_name">Name</string>
+    <string name="popup_show_coordinate">Coordinate</string>
+    <string name="popup_show_copy">⧉ Copy button</string>
+    <string name="popup_show_favorite">★ Favorite button</string>
+    <string name="popup_show_postcard">✉️ Postcard</string>
     <string name="settings_map_buttons">🔘 Map buttons</string>
     <string name="map_button_compass">🧭 Compass</string>
     <string name="map_button_zoom_in">➕ Zoom in</string>
@@ -281,7 +288,7 @@
     <!-- Settings category descriptions -->
     <string name="settings_category_general_desc">Language and basic preferences</string>
     <string name="settings_category_map_desc">Map style (Standard, Light, Dark, Topo, Satellite)</string>
-    <string name="settings_category_map_popup_desc">Popup size, launch page, GPS jitter</string>
+    <string name="settings_category_map_popup_desc">Popup preview, size, arrow color</string>
     <string name="settings_category_route_desc">Default speeds, random speed ranges</string>
     <string name="settings_category_postcard_desc">Postcard display options (coming soon)</string>
     <string name="settings_category_favorite_desc">Postcard image, category icon, spot icon mode</string>

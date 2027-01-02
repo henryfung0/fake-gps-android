@@ -298,6 +298,7 @@ class MainActivity : Activity() {
                 mapWebView.evaluateJavascript("setMapStyle('$mapStyle');", null)
                 applyMapButtonVisibility()
                 mapWebView.evaluateJavascript("setPopupSize('$popupSize');", null)
+                applyPopupSettings()
             }
 
             override fun onReceivedError(
@@ -1037,10 +1038,9 @@ class MainActivity : Activity() {
         }
         applyMapButtonVisibility()
         val size = MockLocationState.loadPopupSize(this)
-        if (size != popupSize) {
-            popupSize = size
-            mapWebView.evaluateJavascript("setPopupSize('$size');", null)
-        }
+        popupSize = size
+        mapWebView.evaluateJavascript("setPopupSize('$size');", null)
+        applyPopupSettings()
         MockLocationState.pendingRoute?.let { pending ->
             MockLocationState.pendingRoute = null
             loadSavedRoute(pending)
@@ -1066,6 +1066,20 @@ class MainActivity : Activity() {
                 "if(window.setMapButtons)setMapButtons($compass,$zoomIn,$zoomOut);", null
             )
         }
+    }
+
+    private fun applyPopupSettings() {
+        if (!::mapWebView.isInitialized) return
+        val payload = JSONObject()
+            .put("arrowColor", MockLocationState.loadPopupArrowColor(this))
+            .put("showName", MockLocationState.loadPopupShow(this, "name"))
+            .put("showCoordinate", MockLocationState.loadPopupShow(this, "coordinate"))
+            .put("showCopy", MockLocationState.loadPopupShow(this, "copy"))
+            .put("showFavorite", MockLocationState.loadPopupShow(this, "favorite"))
+            .put("showPostcard", MockLocationState.loadPopupShow(this, "postcard"))
+        mapWebView.evaluateJavascript(
+            "if(window.setPopupSettings)setPopupSettings($payload);", null
+        )
     }
 
     private fun isMockLocationAllowed(): Boolean {
@@ -1167,6 +1181,14 @@ class MainActivity : Activity() {
             .put("place", getString(R.string.label_loading_place))
             .put("coords", coords)
             .put("distance", distanceText)
+        val nearCard = PostcardsStore.cards
+            ?.filter { it.latitude != null && it.longitude != null }
+            ?.minByOrNull { distanceMeters(lat, lng, it.latitude!!, it.longitude!!) }
+            ?.takeIf { distanceMeters(lat, lng, it.latitude!!, it.longitude!!) < 150.0 }
+        if (nearCard != null) {
+            payload.put("postcardName", nearCard.name)
+            PostcardImages.url(nearCard)?.let { payload.put("postcardImg", it) }
+        }
         mapWebView.evaluateJavascript("showLocationPopup($payload);", null)
         reverseGeocode(lat, lng, token)
     }

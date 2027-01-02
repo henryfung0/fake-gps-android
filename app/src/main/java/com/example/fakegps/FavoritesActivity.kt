@@ -181,6 +181,17 @@ class FavoritesActivity : Activity() {
         }
     }
 
+    /** Postcard behind a Map favorite: by cardId first, else exact coordinate. */
+    private fun findCard(fav: FavoritePlace): Postcard? {
+        val cards = PostcardsStore.cards ?: return null
+        if (fav.cardId != null) cards.firstOrNull { it.id == fav.cardId }?.let { return it }
+        return cards.firstOrNull { card ->
+            card.latitude != null && card.longitude != null &&
+                Math.abs(fav.latitude - card.latitude) < 1e-9 &&
+                Math.abs(fav.longitude - card.longitude) < 1e-9
+        }
+    }
+
     private fun unstarPostcard(cardId: String) {
         val favTs = loadFavTs()
         favTs[cardId] = -System.currentTimeMillis()

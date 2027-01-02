@@ -567,15 +567,37 @@ class SettingsActivity : Activity() {
         """.trimIndent()
     }
 
+    private lateinit var popupPreviewContainer: LinearLayout
+    private val popupArrowButtons = mutableMapOf<String, Button>()
+
     private fun buildMapPopupContent(content: LinearLayout) {
+        // Preview first, at the top of the Map Popup box.
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_fav_preview)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        popupPreviewContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        content.addView(popupPreviewContainer)
+        buildPopupPreview()
+
         // Popup size
         content.addView(TextView(this).apply {
             text = getString(R.string.settings_popup_size)
             textSize = 16f
             setTextColor(getColor(R.color.text_primary))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
         })
-
         val popupSizeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -594,44 +616,177 @@ class SettingsActivity : Activity() {
                     if (key != "small") marginStart = dp(8)
                 }
                 styleButton(this)
-                setOnClickListener { setPopupSize(key) }
+                setOnClickListener { setPopupSize(key); buildPopupPreview() }
             }
             popupSizeButtons[key] = b
             popupSizeRow.addView(b)
         }
         content.addView(popupSizeRow)
 
-        // Jitter
-        val jitterRow = LinearLayout(this).apply {
+        // Arrow (popup tip) color
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_popup_arrow_color)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+        val arrowRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        popupArrowButtons.clear()
+        val arrowColors = listOf(
+            "white" to 0xFFFFFFFF.toInt(), "black" to 0xFF0F172A.toInt(),
+            "blue" to 0xFF2563EB.toInt(), "green" to 0xFF16A34A.toInt(),
+            "red" to 0xFFDC2626.toInt(), "purple" to 0xFF9333EA.toInt()
+        )
+        for ((key, color) in arrowColors) {
+            val b = Button(this).apply {
+                text = "▼"
+                textSize = 18f
+                setTextColor(color)
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    if (key != "white") marginStart = dp(8)
+                }
+                styleButton(this)
+                setOnClickListener {
+                    MockLocationState.savePopupArrowColor(this@SettingsActivity, key)
+                    refreshPopupArrowButtons()
+                    buildPopupPreview()
+                }
+            }
+            popupArrowButtons[key] = b
+            arrowRow.addView(b)
+        }
+        content.addView(arrowRow)
+        refreshPopupArrowButtons()
+
+        // Show / hide popup parts
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_popup_show)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+        for ((key, labelRes) in listOf(
+            "name" to R.string.popup_show_name,
+            "coordinate" to R.string.popup_show_coordinate,
+            "copy" to R.string.popup_show_copy,
+            "favorite" to R.string.popup_show_favorite,
+            "postcard" to R.string.popup_show_postcard
+        )) {
+            content.addView(CheckBox(this).apply {
+                text = getString(labelRes)
+                textSize = 15f
+                setTextColor(getColor(R.color.text_primary))
+                isChecked = MockLocationState.loadPopupShow(this@SettingsActivity, key)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4) }
+                setOnCheckedChangeListener { _, checked ->
+                    MockLocationState.savePopupShow(this@SettingsActivity, key, checked)
+                    buildPopupPreview()
+                }
+            })
+        }
+    }
+
+    private fun refreshPopupArrowButtons() {
+        val current = MockLocationState.loadPopupArrowColor(this)
+        for ((key, b) in popupArrowButtons) styleButton(b, primary = key == current)
+    }
+
+    // Native mock of the real Map popup: same size scale, arrow color,
+    // and show/hide parts, so the preview matches what the Map shows.
+    private fun buildPopupPreview() {
+        if (!::popupPreviewContainer.isInitialized) return
+        popupPreviewContainer.removeAllViews()
+        val scale = when (MockLocationState.loadPopupSize(this)) {
+            "small" -> 0.85f
+            "large" -> 1.25f
+            else -> 1f
+        }
+        fun show(key: String) = MockLocationState.loadPopupShow(this, key)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_card)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(dp((250 * scale).toInt()),
+                ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        if (show("name")) box.addView(TextView(this).apply {
+            text = "Tokyo Tower  ✕"
+            textSize = 15f * scale
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(24) }
+            ).apply { topMargin = dp(6) }
         }
-        jitterCheck = CheckBox(this).apply {
-            text = getString(R.string.label_jitter)
-            textSize = 16f
+        if (show("coordinate")) row.addView(TextView(this).apply {
+            text = "35.658600, 139.745400"
+            textSize = 13f * scale
             setTextColor(getColor(R.color.text_primary))
-            buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent_green))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            setOnCheckedChangeListener { _, isChecked ->
-                if (isChecked != MockLocationState.loadJitterEnabled(this@SettingsActivity)) {
-                    setJitter(isChecked)
-                }
-            }
+            layoutParams = LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        if (show("copy")) row.addView(TextView(this).apply {
+            text = "⧉"; textSize = 17f * scale
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(dp(8), 0, dp(4), 0)
+        })
+        if (show("favorite")) row.addView(TextView(this).apply {
+            text = "★"; textSize = 17f * scale
+            setTextColor(0xFFD97706.toInt())
+            setPadding(dp(4), 0, 0, 0)
+        })
+        box.addView(row)
+        if (show("postcard")) box.addView(TextView(this).apply {
+            text = "✉️ Tokyo Tower postcard"
+            textSize = 13f * scale
+            setTextColor(getColor(R.color.text_secondary))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+        })
+        box.addView(TextView(this).apply {
+            text = "Distance: 1.23km"
+            textSize = 12f * scale
+            setTextColor(getColor(R.color.text_secondary))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) }
+        })
+        popupPreviewContainer.addView(box)
+        val arrowColor = when (MockLocationState.loadPopupArrowColor(this)) {
+            "black" -> 0xFF0F172A.toInt()
+            "blue" -> 0xFF2563EB.toInt()
+            "green" -> 0xFF16A34A.toInt()
+            "red" -> 0xFFDC2626.toInt()
+            "purple" -> 0xFF9333EA.toInt()
+            else -> 0xFFFFFFFF.toInt()
         }
-        jitterHelpBtn = Button(this).apply {
-            text = "?"
-            textSize = 13f
-            contentDescription = getString(R.string.label_jitter)
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-            styleButton(this)
-            setOnClickListener { showJitterHelp() }
-        }
-        jitterRow.addView(jitterCheck)
-        jitterRow.addView(jitterHelpBtn)
-        content.addView(jitterRow)
+        popupPreviewContainer.addView(TextView(this).apply {
+            text = "▼"
+            textSize = 22f * scale
+            gravity = android.view.Gravity.CENTER
+            setTextColor(arrowColor)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(-6) }
+        })
     }
 
     private fun buildRouteContent(content: LinearLayout) {
@@ -696,6 +851,38 @@ class SettingsActivity : Activity() {
         footRandomMaxBtn = speedBtn { showRandomSpeedDialog(MockLocationState.ROUTE_PROFILE_FOOT, isMin = false) }
         footRandomRow = randomRangeRow(R.string.settings_random_speed_foot, footRandomMinBtn, footRandomMaxBtn)
         content.addView(footRandomRow)
+
+        // ±2m drift (moved here from Map Popup)
+        val jitterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        }
+        jitterCheck = CheckBox(this).apply {
+            text = getString(R.string.label_jitter)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent_green))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked != MockLocationState.loadJitterEnabled(this@SettingsActivity)) {
+                    setJitter(isChecked)
+                }
+            }
+        }
+        jitterHelpBtn = Button(this).apply {
+            text = "?"
+            textSize = 13f
+            contentDescription = getString(R.string.label_jitter)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+            styleButton(this)
+            setOnClickListener { showJitterHelp() }
+        }
+        jitterRow.addView(jitterCheck)
+        jitterRow.addView(jitterHelpBtn)
+        content.addView(jitterRow)
     }
 
     private fun buildFavoriteContent(content: LinearLayout) {
