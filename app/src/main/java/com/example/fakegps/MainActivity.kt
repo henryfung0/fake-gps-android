@@ -33,7 +33,6 @@ import android.webkit.WebViewClient
 import android.widget.AutoCompleteTextView
 import android.widget.BaseAdapter
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.Filter
 import android.widget.Filterable
@@ -75,12 +74,6 @@ class MainActivity : Activity() {
     private lateinit var centerMapBtn: Button
     private lateinit var favLeftBtn: Button
     private lateinit var historyLeftBtn: Button
-    private lateinit var postcardMapBtn: Button
-    private lateinit var postcardMapPanel: LinearLayout
-    private lateinit var postcardMapStatus: TextView
-    private val postcardSpotBoxes = mutableMapOf<String, CheckBox>()
-    private var postcardBounds: DoubleArray? = null // north, south, east, west
-    private var postcardZoom: Double = 0.0
     private lateinit var routePanel: LinearLayout
     private lateinit var routeGenBtn: Button
     private lateinit var routeSpeedBtn: Button
@@ -240,14 +233,6 @@ class MainActivity : Activity() {
         centerMapBtn = findViewById(R.id.centerMapBtn)
         favLeftBtn = findViewById(R.id.favLeftBtn)
         historyLeftBtn = findViewById(R.id.historyLeftBtn)
-        postcardMapBtn = findViewById(R.id.postcardMapBtn)
-        postcardMapPanel = findViewById(R.id.postcardMapPanel)
-        postcardMapStatus = findViewById(R.id.postcardMapStatus)
-        postcardSpotBoxes["mushroom"] = findViewById(R.id.postcardSpotMushroom)
-        postcardSpotBoxes["flower"] = findViewById(R.id.postcardSpotFlower)
-        postcardSpotBoxes["hidden"] = findViewById(R.id.postcardSpotHidden)
-        postcardSpotBoxes["unknown"] = findViewById(R.id.postcardSpotUnknown)
-        restorePostcardMapSpots()
         routePanel = findViewById(R.id.routePanel)
         routeGenBtn = findViewById(R.id.routeGenBtn)
         routeSpeedBtn = findViewById(R.id.routeSpeedBtn)
@@ -385,18 +370,6 @@ class MainActivity : Activity() {
             startActivity(Intent(this, HistoryActivity::class.java))
         }
 
-        postcardMapBtn.setOnClickListener {
-            val open = postcardMapPanel.visibility != View.VISIBLE
-            postcardMapPanel.visibility = if (open) View.VISIBLE else View.GONE
-            if (open) ensurePostcardsForMap()
-        }
-        for ((spot, box) in postcardSpotBoxes) {
-            box.setOnCheckedChangeListener { _, _ ->
-                savePostcardMapSpots()
-                ensurePostcardsForMap()
-            }
-        }
-
         toggleBtn.setOnClickListener {
             if (MockLocationState.status.isRunning) {
                 MockLocationService.stop(this)
@@ -436,120 +409,6 @@ class MainActivity : Activity() {
             TabSwitch.to(this, SettingsActivity::class.java)
         }
         errorDevOptionsBtn.setOnClickListener { openDeveloperOptions() }
-    }
-
-
-    // --- Postcards on map -------------------------------------------------
-    // Toggle under History expands a black box; ticked spot types show as
-    // image markers for postcards inside the visible map area. Tapping an
-    // image moves the location pin/arrow to that postcard's coordinate.
-
-    private fun restorePostcardMapSpots() {
-        val saved = getSharedPreferences("map_postcards", Context.MODE_PRIVATE)
-            .getStringSet("spots", setOf("mushroom")) ?: setOf("mushroom")
-        for ((spot, box) in postcardSpotBoxes) box.isChecked = spot in saved
-    }
-
-    private fun savePostcardMapSpots() {
-        val spots = postcardSpotBoxes.filterValues { it.isChecked }.keys
-        getSharedPreferences("map_postcards", Context.MODE_PRIVATE)
-            .edit().putStringSet("spots", spots).apply()
-    }
-
-    private fun selectedPostcardSpots(): Set<String> =
-        postcardSpotBoxes.filterValues { it.isChecked }.keys
-
-    private fun ensurePostcardsForMap() {
-        if (selectedPostcardSpots().isEmpty()) {
-            postcardMapStatus.text = getString(R.string.postcard_map_off)
-            if (mapReady) mapWebView.evaluateJavascript("setPostcards([]);", null)
-            return
-        }
-        if (PostcardsStore.cards == null) {
-            postcardMapStatus.text = getString(R.string.postcard_map_loading)
-        }
-        PostcardsLoader.loadAsync { ok, _ ->
-            if (!ok) {
-                postcardMapStatus.text = getString(R.string.postcard_map_failed)
-                return@loadAsync
-            }
-            if (mapReady) {
-                mapWebView.evaluateJavascript("requestPostcardBounds();", null)
-            }
-            refreshPostcardMarkers()
-        }
-    }
-
-    private fun refreshPostcardMarkers() {
-        if (!mapReady) return
-        val spots = selectedPostcardSpots()
-        if (spots.isEmpty()) {
-            mapWebView.evaluateJavascript("setPostcards([]);", null)
-            return
-        }
-        val cards = PostcardsStore.cards ?: return
-        val b = postcardBounds
-        if (b == null) {
-            mapWebView.evaluateJavascript("requestPostcardBounds();", null)
-            return
-        }
-        val (north, south, east, west) = listOf(b[0], b[1], b[2], b[3])
-        val centerLat = (north + south) / 2
-        val centerLng = (east + west) / 2
-        // Only the visible area, nearest first, capped so a zoomed-out map
-        // cannot spawn thousands of image markers.
-        val visible = cards.asSequence()
-            .filter { card ->
-                val lat = card.latitude; val lng = card.longitude
-                lat != null && lng != null &&
-                    (if (card.spot in spots) true else "unknown" in spots && card.spot !in
-                        setOf("mushroom", "flower", "hidden")) &&
-                    lat in south..north && lng in west..east
-            }
-            .sortedBy { card ->
-                val dLat = (card.latitude ?: 0.0) - centerLat
-                val dLng = (card.longitude ?: 0.0) - centerLng
-                dLat * dLat + dLng * dLng
-            }
-            .take(150)
-            .toList()
-        val arr = JSONArray()
-        for (card in visible) {
-            val img = card.img
-            val url: String
-            val fallback: String
-            if (!img.isNullOrEmpty()) {
-                url = when {
-                    img.startsWith("http") -> img
-                    img.startsWith("/") -> "https://henrypc.vercel.app" + img
-                    else -> "https://henrypc.vercel.app/" + img
-                }
-                fallback = ""
-            } else if (card.sheet >= 0) {
-                url = "https://henrypc.vercel.app/sheets/sheet${card.sheet}.webp"
-                fallback = "https://henrypc.vercel.app/sheet${card.sheet}.webp"
-            } else {
-                continue
-            }
-            arr.put(
-                JSONObject()
-                    .put("lat", card.latitude)
-                    .put("lng", card.longitude)
-                    .put("img", url)
-                    .put("fallback", fallback)
-                    .put("sheet", if (img.isNullOrEmpty()) 1 else 0)
-                    .put("sx", card.sx.coerceIn(0, 1))
-                    .put("sy", card.sy.coerceIn(0, 1))
-                    .put("spot", card.spot)
-                    .put("coord", card.coord ?: "")
-            )
-        }
-        mapWebView.evaluateJavascript("setPostcards($arr);", null)
-        postcardMapStatus.text = if (arr.length() == 0) {
-            getString(R.string.postcard_map_none)
-        } else {
-            getString(R.string.postcard_map_shown, arr.length())
-        }
     }
 
     private fun selectLocation(
@@ -1589,45 +1448,11 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun onMapBoundsChanged(
-            north: Double, south: Double, east: Double, west: Double, zoom: Double
-        ) {
-            runOnUiThread {
-                postcardBounds = doubleArrayOf(north, south, east, west)
-                postcardZoom = zoom
-                if (postcardMapPanel.visibility == View.VISIBLE ||
-                    selectedPostcardSpots().isNotEmpty()
-                ) {
-                    if (PostcardsStore.cards != null) refreshPostcardMarkers()
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun onPostcardSelected(lat: Double, lng: Double) {
-            runOnUiThread {
-                if (!MockLocationState.isValidCoordinate(lat, lng)) return@runOnUiThread
-                val fromLat = selectedLat
-                val fromLng = selectedLng
-                // Move the location pin/arrow to the postcard coordinate
-                // (and the mock location too, if mocking is running).
-                selectLocation(lat, lng, moveMap = true, zoom = 0, updateInput = false)
-                MockLocationState.recordRecentCoordinate(this@MainActivity, "", lat, lng)
-                showLocationPopup(lat, lng, fromLat, fromLng)
-            }
-        }
-
-        @JavascriptInterface
         fun onMapReady() {
             runOnUiThread {
                 mapReady = true
                 val js = String.format(Locale.US, "setMarker(%.7f, %.7f, 14);", selectedLat, selectedLng)
                 mapWebView.evaluateJavascript(js, null)
-                if (selectedPostcardSpots().isNotEmpty() &&
-                    PostcardsStore.cards != null
-                ) {
-                    mapWebView.evaluateJavascript("requestPostcardBounds();", null)
-                }
             }
         }
     }

@@ -231,39 +231,6 @@
       width: 23px;
       height: 23px;
     }
-    .postcard-marker {
-      background: transparent;
-      border: none;
-    }
-    .postcard-thumb {
-      position: relative;
-      width: 46px;
-      height: 46px;
-      border-radius: 10px;
-      overflow: hidden;
-      border: 3px solid #f59e0b;
-      background: #1e293b;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
-      box-sizing: border-box;
-      cursor: pointer;
-    }
-    .postcard-thumb.spot-flower { border-color: #ec4899; }
-    .postcard-thumb.spot-hidden { border-color: #8b5cf6; }
-    .postcard-thumb.spot-unknown { border-color: #94a3b8; }
-    .postcard-thumb img {
-      position: absolute;
-      display: block;
-      object-fit: cover;
-    }
-    .postcard-thumb .spot-badge {
-      position: absolute;
-      right: 1px;
-      bottom: 0;
-      font-size: 13px;
-      line-height: 1;
-      text-shadow: 0 1px 3px rgba(0,0,0,0.9);
-      pointer-events: none;
-    }
     .route-wp-icon {
       background: #3b82f6;
       color: #ffffff;
@@ -303,7 +270,6 @@
     var routeWaypoints = [];
     var routeWpMarkers = [];
     var routeLine = null;
-    var postcardLayer = null;
     var currentStyle = 'dark';
     var mapStyles = {
       osm: {
@@ -390,85 +356,6 @@
     window.setHintText = function (text) {
       var hint = document.getElementById('hint');
       if (hint) hint.textContent = text;
-    };
-
-
-    function spotBadge(spot) {
-      if (spot === 'mushroom') return '🍄';
-      if (spot === 'flower') return '🌸';
-      if (spot === 'hidden') return '㊙️';
-      return '❓';
-    }
-
-    // Postcard image markers (from Android, already filtered by spot type
-    // and visible bounds). Tapping an image moves the pin/arrow there.
-    window.setPostcards = function (list) {
-      if (!map) return;
-      var cards = typeof list === 'string' ? JSON.parse(list) : list;
-      if (postcardLayer) {
-        map.removeLayer(postcardLayer);
-        postcardLayer = null;
-      }
-      if (!cards || !cards.length) return;
-      postcardLayer = L.layerGroup();
-      cards.forEach(function (card) {
-        var lat = Number(card.lat);
-        var lng = Number(card.lng);
-        if (!isFinite(lat) || !isFinite(lng) || !card.img) return;
-        var spot = card.spot || 'unknown';
-        var imgStyle;
-        if (card.sheet) {
-          // Static cards are one quadrant (sx, sy) of a 2x2 sprite sheet.
-          imgStyle = 'width:200%;height:200%;max-width:none;' +
-            'left:' + (-Number(card.sx || 0) * 100) + '%;' +
-            'top:' + (-Number(card.sy || 0) * 100) + '%;';
-        } else {
-          imgStyle = 'width:100%;height:100%;left:0;top:0;';
-        }
-        var html = '<div class="postcard-thumb spot-' + escapeHtml(spot) + '">' +
-          '<img src="' + escapeHtml(card.img) + '" style="' + imgStyle + '"' +
-          (card.fallback
-            ? ' onerror="this.onerror=null;this.src=\'' + escapeHtml(card.fallback) + '\';"'
-            : '') +
-          ' alt="" />' +
-          '<span class="spot-badge">' + spotBadge(spot) + '</span></div>';
-        var icon = L.divIcon({
-          className: 'postcard-marker',
-          html: html,
-          iconSize: [46, 46],
-          iconAnchor: [23, 23]
-        });
-        var m = L.marker([lat, lng], {
-          icon: icon,
-          keyboard: false,
-          bubblingMouseEvents: false,
-          title: card.coord || ''
-        });
-        m.on('click', function () {
-          if (marker) marker.setLatLng([lat, lng]);
-          currentLat = lat;
-          currentLng = lng;
-          updateOfflineText();
-          if (window.AndroidBridge &&
-              typeof window.AndroidBridge.onPostcardSelected === 'function') {
-            window.AndroidBridge.onPostcardSelected(lat, lng);
-          }
-        });
-        postcardLayer.addLayer(m);
-      });
-      postcardLayer.addTo(map);
-      if (marker) marker.bringToFront();
-    };
-
-    window.requestPostcardBounds = function () {
-      if (!map) return;
-      var b = map.getBounds();
-      if (window.AndroidBridge &&
-          typeof window.AndroidBridge.onMapBoundsChanged === 'function') {
-        window.AndroidBridge.onMapBoundsChanged(
-          b.getNorth(), b.getSouth(), b.getEast(), b.getWest(), map.getZoom()
-        );
-      }
     };
 
     function makeRouteMarker(lat, lng, index) {
@@ -763,10 +650,6 @@
         }
         marker.setLatLng([lat, lng]);
         notifyAndroid(lat, lng);
-      });
-
-      map.on('moveend zoomend', function () {
-        window.requestPostcardBounds();
       });
 
       addCompassControl();

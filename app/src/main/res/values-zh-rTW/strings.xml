@@ -238,11 +238,4 @@
     <string name="overlay_permission_message">允許顯示在其他 App 上層，模擬時會有藍色浮動搖桿按鈕 — 拖動方向行走、快速跳去收藏、或直接停止，唔使開返 App。唔允許都照常模擬。</string>
     <string name="overlay_permission_open">允許</string>
     <string name="overlay_permission_later">稍後</string>
-    <string name="action_postcard_map">✉️</string>
-    <string name="postcard_map_title">地圖明信片</string>
-    <string name="postcard_map_loading">載入明信片中…</string>
-    <string name="postcard_map_shown">此處顯示 %1$d 張 · 點圖片把箭頭移到該座標</string>
-    <string name="postcard_map_none">已勾選類型在此處沒有明信片</string>
-    <string name="postcard_map_off">勾選類型以顯示明信片</string>
-    <string name="postcard_map_failed">無法載入明信片</string>
 </resources>

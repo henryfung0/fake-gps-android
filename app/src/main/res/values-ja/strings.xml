@@ -238,11 +238,4 @@
     <string name="overlay_permission_message">他のアプリの上に表示を許可すると、モック中に青いフローティングジョイスティックが使えます — ドラッグで方向移動、お気に入りへジャンプ、停止もできます。許可しなくてもモックは動作します。</string>
     <string name="overlay_permission_open">許可</string>
     <string name="overlay_permission_later">後で</string>
-    <string name="action_postcard_map">✉️</string>
-    <string name="postcard_map_title">地図のポストカード</string>
-    <string name="postcard_map_loading">読み込み中…</string>
-    <string name="postcard_map_shown">ここに %1$d 件 · 画像をタップでピンを移動</string>
-    <string name="postcard_map_none">選択した種類はここにありません</string>
-    <string name="postcard_map_off">種類を選んで表示</string>
-    <string name="postcard_map_failed">読み込めませんでした</string>
 </resources>

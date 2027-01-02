@@ -238,11 +238,4 @@
     <string name="overlay_permission_message">Allow drawing over other apps to get the floating blue joystick button while mocking — drag to walk in any direction, jump to favorites, or stop without reopening the app. Mocking works without it too.</string>
     <string name="overlay_permission_open">Allow</string>
     <string name="overlay_permission_later">Later</string>
-    <string name="action_postcard_map">✉️</string>
-    <string name="postcard_map_title">Postcards on map</string>
-    <string name="postcard_map_loading">Loading postcards…</string>
-    <string name="postcard_map_shown">%1$d shown here · tap an image to move the pin there</string>
-    <string name="postcard_map_none">No postcard here for the ticked types</string>
-    <string name="postcard_map_off">Tick a type to show postcards</string>
-    <string name="postcard_map_failed">Could not load postcards</string>
 </resources>
