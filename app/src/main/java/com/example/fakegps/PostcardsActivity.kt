@@ -675,21 +675,38 @@ class PostcardsActivity : Activity() {
             setBackgroundColor(getColor(R.color.bg_screen))
         }
 
-        // Tabs: Map / Postcards / Settings (language + Google live in Settings)
-        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        mapTabBtn = Button(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-            styleButton(this)
+        // Main tabs: Map / Postcards / Settings in their own gradient
+        // bar with icons + bigger bold wording (language + Google live
+        // in Settings). Same look as Map and Settings pages.
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundResource(R.drawable.bg_main_tab_bar)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        fun mainTab(active: Boolean): Button = Button(this).apply {
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            isAllCaps = false
+            minHeight = 0
+            minWidth = 0
+            minimumWidth = 0
+            alpha = 1f
+            setBackgroundResource(
+                if (active) R.drawable.bg_main_tab_active
+                else R.drawable.bg_main_tab_inactive
+            )
+            setTextColor(if (active) Color.WHITE else Color.rgb(203, 213, 225))
+        }
+        mapTabBtn = mainTab(active = false).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f)
             setOnClickListener { TabSwitch.to(this@PostcardsActivity, MainActivity::class.java) }
         }
-        postcardsTabBtn = Button(this).apply {
+        postcardsTabBtn = mainTab(active = true).apply {
             isEnabled = false
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) }
-            styleButton(this)
+            layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(6) }
         }
-        settingsTabBtn = Button(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) }
-            styleButton(this)
+        settingsTabBtn = mainTab(active = false).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(6) }
             setOnClickListener {
                 TabSwitch.to(this@PostcardsActivity, SettingsActivity::class.java)
             }
@@ -1229,14 +1246,9 @@ class PostcardsActivity : Activity() {
 
     private fun updateSettingsUi() {
         if (!::mapTabBtn.isInitialized) return
-        mapTabBtn.text = getString(R.string.tab_map)
-        val running = MockLocationState.status.isRunning
-        mapTabBtn.setBackgroundResource(
-            if (running) R.drawable.bg_button_start else R.drawable.bg_button_secondary
-        )
-        mapTabBtn.setTextColor(if (running) Color.WHITE else getColor(R.color.text_primary))
-        postcardsTabBtn.text = getString(R.string.tab_postcards)
-        settingsTabBtn.text = getString(R.string.tab_settings)
+        mapTabBtn.text = "🗺️  ${getString(R.string.tab_map)}"
+        postcardsTabBtn.text = "✉️  ${getString(R.string.tab_postcards)}"
+        settingsTabBtn.text = "⚙️  ${getString(R.string.tab_settings)}"
         searchInput.hint = getString(R.string.hint_postcards_search)
         if (allCards.isEmpty()) statusText.text = getString(R.string.status_loading_postcards)
         if (::grid.isInitialized) {

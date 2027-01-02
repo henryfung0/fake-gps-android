@@ -27,44 +27,49 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="6dp"
-            android:orientation="horizontal">
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_main_tab_bar"
+            android:orientation="horizontal"
+            android:padding="6dp">
 
             <Button
                 android:id="@+id/mapTabBtn"
                 android:layout_width="0dp"
-                android:layout_height="40dp"
+                android:layout_height="52dp"
                 android:layout_weight="1"
-                android:background="@drawable/bg_button_secondary"
+                android:background="@drawable/bg_main_tab_active"
                 android:enabled="false"
                 android:text="@string/tab_map"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
-                android:textSize="13sp" />
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
             <Button
                 android:id="@+id/postcardsTabBtn"
                 android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="4dp"
+                android:layout_height="52dp"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:background="@drawable/bg_button_secondary"
+                android:background="@drawable/bg_main_tab_inactive"
                 android:text="@string/tab_postcards"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
-                android:textSize="13sp" />
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
             <Button
                 android:id="@+id/settingsTabBtn"
                 android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="4dp"
+                android:layout_height="52dp"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:background="@drawable/bg_button_secondary"
+                android:background="@drawable/bg_main_tab_inactive"
                 android:text="@string/tab_settings"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
-                android:textSize="13sp" />
+                android:textSize="15sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Actionable Warning Banner (shown when mock location isn't selected) -->
@@ -90,7 +95,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="30dp"
                 android:layout_marginTop="4dp"
-                android:background="@drawable/bg_button_secondary"
+                android:background="@drawable/bg_main_tab_inactive"
                 android:minHeight="0dp"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
@@ -109,7 +114,7 @@
 
             <FrameLayout
                 android:layout_width="0dp"
-                android:layout_height="40dp"
+                android:layout_height="52dp"
                 android:layout_weight="1">
 
                 <AutoCompleteTextView
@@ -128,7 +133,8 @@
                     android:singleLine="true"
                     android:textColor="@color/text_primary"
                     android:textColorHint="@color/text_secondary"
-                    android:textSize="13sp" />
+                    android:textSize="15sp"
+                android:textStyle="bold" />
 
                 <ImageButton
                     android:id="@+id/clearInputBtn"
@@ -147,9 +153,9 @@
             <Button
                 android:id="@+id/searchBtn"
                 android:layout_width="56dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="4dp"
-                android:background="@drawable/bg_button_secondary"
+                android:layout_height="52dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_main_tab_inactive"
                 android:text="@string/action_search"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
@@ -195,7 +201,7 @@
                 android:layout_height="48dp"
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:background="@drawable/bg_button_secondary"
+                android:background="@drawable/bg_main_tab_inactive"
                 android:text="@string/action_route"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
@@ -207,10 +213,11 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:layout_marginStart="4dp"
+            android:layout_marginStart="6dp"
             android:text="@string/action_create_joystick"
             android:textColor="@color/text_primary"
-            android:textSize="13sp"
+            android:textSize="15sp"
+                android:textStyle="bold"
             android:buttonTint="@color/accent_green" />
     </LinearLayout>
 
@@ -225,8 +232,8 @@
         <Button
             android:id="@+id/centerMapBtn"
             android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_button_secondary"
+            android:layout_height="52dp"
+            android:background="@drawable/bg_main_tab_inactive"
             android:minWidth="0dp"
             android:padding="0dp"
             android:text="@string/action_center_map"
@@ -237,9 +244,9 @@
         <Button
             android:id="@+id/favLeftBtn"
             android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_height="52dp"
             android:layout_marginTop="6dp"
-            android:background="@drawable/bg_button_secondary"
+            android:background="@drawable/bg_main_tab_inactive"
             android:minWidth="0dp"
             android:padding="0dp"
             android:text="@string/action_favorites_star"
@@ -250,9 +257,9 @@
         <Button
             android:id="@+id/historyLeftBtn"
             android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_height="52dp"
             android:layout_marginTop="6dp"
-            android:background="@drawable/bg_button_secondary"
+            android:background="@drawable/bg_main_tab_inactive"
             android:minWidth="0dp"
             android:padding="0dp"
             android:text="@string/action_history"
@@ -264,9 +271,9 @@
         <Button
             android:id="@+id/postcardMapBtn"
             android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_height="52dp"
             android:layout_marginTop="6dp"
-            android:background="@drawable/bg_button_secondary"
+            android:background="@drawable/bg_main_tab_inactive"
             android:contentDescription="@string/postcard_map_title"
             android:minWidth="0dp"
             android:padding="0dp"
@@ -369,7 +376,7 @@
             android:layout_width="match_parent"
             android:layout_height="38dp"
             android:layout_marginTop="6dp"
-            android:background="@drawable/bg_button_secondary"
+            android:background="@drawable/bg_main_tab_inactive"
             android:textAllCaps="false"
             android:textColor="@color/text_primary"
             android:textSize="12sp" />
@@ -386,7 +393,7 @@
                 android:id="@+id/routeRepeatMinusBtn"
                 android:layout_width="44dp"
                 android:layout_height="38dp"
-                android:background="@drawable/bg_button_secondary"
+                android:background="@drawable/bg_main_tab_inactive"
                 android:text="−"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
@@ -399,13 +406,14 @@
                 android:layout_weight="1"
                 android:gravity="center"
                 android:textColor="@color/text_primary"
-                android:textSize="13sp" />
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
             <Button
                 android:id="@+id/routeRepeatPlusBtn"
                 android:layout_width="44dp"
                 android:layout_height="38dp"
-                android:background="@drawable/bg_button_secondary"
+                android:background="@drawable/bg_main_tab_inactive"
                 android:text="+"
                 android:textAllCaps="false"
                 android:textColor="@color/accent_green"
@@ -423,7 +431,7 @@
                 android:layout_width="0dp"
                 android:layout_height="38dp"
                 android:layout_weight="1"
-                android:background="@drawable/bg_button_secondary"
+                android:background="@drawable/bg_main_tab_inactive"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp" />
@@ -432,9 +440,9 @@
                 android:id="@+id/routeSaveBtn"
                 android:layout_width="0dp"
                 android:layout_height="38dp"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:background="@drawable/bg_button_secondary"
+                android:background="@drawable/bg_main_tab_inactive"
                 android:text="@string/action_save_route"
                 android:textAllCaps="false"
                 android:textColor="@color/accent_green"

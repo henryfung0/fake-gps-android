@@ -261,6 +261,7 @@ class MainActivity : Activity() {
         routeRepeatPlusBtn = findViewById(R.id.routeRepeatPlusBtn)
         routeSaveBtn = findViewById(R.id.routeSaveBtn)
         joystickCheckBox = findViewById(R.id.joystickCheckBox)
+        styleMapTab(true)
     }
 
     private fun restoreInitialState() {
@@ -734,10 +735,23 @@ class MainActivity : Activity() {
     }
 
     private fun styleMapTab(active: Boolean) {
-        mapTabBtn.setBackgroundResource(
-            if (active) R.drawable.bg_button_start else R.drawable.bg_button_secondary
-        )
-        mapTabBtn.setTextColor(if (active) Color.WHITE else getColor(R.color.text_primary))
+        // Map is the current main tab: always the gradient active look
+        // with icon, same bar as Postcards/Settings. (Mock running is
+        // shown by the Fly/Stop button, not by dimming this tab.)
+        mapTabBtn.text = "🗺️  ${getString(R.string.tab_map)}"
+        mapTabBtn.setBackgroundResource(R.drawable.bg_main_tab_active)
+        mapTabBtn.setTextColor(Color.WHITE)
+        mapTabBtn.alpha = 1f
+        findViewById<Button>(R.id.postcardsTabBtn).apply {
+            text = "✉️  ${getString(R.string.tab_postcards)}"
+            setBackgroundResource(R.drawable.bg_main_tab_inactive)
+            setTextColor(Color.rgb(203, 213, 225))
+        }
+        findViewById<Button>(R.id.settingsTabBtn).apply {
+            text = "⚙️  ${getString(R.string.tab_settings)}"
+            setBackgroundResource(R.drawable.bg_main_tab_inactive)
+            setTextColor(Color.rgb(203, 213, 225))
+        }
     }
 
     private fun renderStatus(status: MockStatus) {

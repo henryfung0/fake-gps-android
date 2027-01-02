@@ -139,26 +139,40 @@ class SettingsActivity : Activity() {
         }
 
         // ===== MAIN TABS (top row) =====
-        val mainTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        mapTabBtn = Button(this).apply {
-            text = getString(R.string.tab_map)
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-            styleButton(this)
+        // Main navigation sits in its own gradient bar with icons and
+        // bigger bold wording, clearly above the smaller sub-settings.
+        val mainTabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundResource(R.drawable.bg_main_tab_bar)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        fun mainTab(icon: String, titleRes: Int, active: Boolean): Button =
+            Button(this).apply {
+                text = "$icon  ${getString(titleRes)}"
+                textSize = 15f
+                setTypeface(typeface, Typeface.BOLD)
+                isAllCaps = false
+                minHeight = 0
+                minWidth = 0
+                minimumWidth = 0
+                alpha = 1f
+                setBackgroundResource(
+                    if (active) R.drawable.bg_main_tab_active
+                    else R.drawable.bg_main_tab_inactive
+                )
+                setTextColor(if (active) Color.WHITE else Color.rgb(203, 213, 225))
+            }
+        mapTabBtn = mainTab("🗺️", R.string.tab_map, active = false).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f)
             setOnClickListener { TabSwitch.to(this@SettingsActivity, MainActivity::class.java) }
         }
-        postcardsTabBtn = Button(this).apply {
-            text = getString(R.string.tab_postcards)
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) }
-            styleButton(this)
+        postcardsTabBtn = mainTab("✉️", R.string.tab_postcards, active = false).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(6) }
             setOnClickListener { TabSwitch.to(this@SettingsActivity, PostcardsActivity::class.java) }
         }
-        settingsTabBtn = Button(this).apply {
-            text = getString(R.string.tab_settings)
+        settingsTabBtn = mainTab("⚙️", R.string.tab_settings, active = true).apply {
             isEnabled = false
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) }
-            styleButton(this)
-            setBackgroundResource(R.drawable.bg_button_start)
-            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(6) }
         }
         mainTabs.addView(mapTabBtn)
         mainTabs.addView(postcardsTabBtn)
@@ -168,8 +182,7 @@ class SettingsActivity : Activity() {
         // ===== SUB TABS (second row) =====
         subTabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundResource(R.drawable.bg_card)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setPadding(0, 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
@@ -180,12 +193,13 @@ class SettingsActivity : Activity() {
                 // Full wording, never squeezed/truncated: the bar
                 // scrolls left/right instead of shrinking 7 tabs.
                 text = getString(subTab.titleRes)
-                textSize = 13f
+                // Smaller than the main tabs: these are sub-settings.
+                textSize = 11f
                 isSingleLine = true
-                setPadding(dp(16), 0, dp(16), 0)
+                setPadding(dp(12), 0, dp(12), 0)
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
-                ).apply { marginEnd = dp(6) }
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)
+                ).apply { marginEnd = dp(5) }
                 isAllCaps = false
                 minHeight = 0
                 minWidth = 0
@@ -199,7 +213,10 @@ class SettingsActivity : Activity() {
             isHorizontalScrollBarEnabled = false
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+            ).apply {
+                // Clear gap between main tabs and sub-settings.
+                topMargin = dp(18)
+            }
             addView(subTabBar!!)
         }
         root.addView(subTabScroll!!)
@@ -275,8 +292,17 @@ class SettingsActivity : Activity() {
     private fun updateSubTabSelection() {
         for ((subTab, btn) in subTabButtons) {
             val isSelected = subTab == currentSubTab
-            btn.setBackgroundResource(if (isSelected) R.drawable.bg_button_start else R.drawable.bg_button_secondary)
-            btn.setTextColor(if (isSelected) Color.WHITE else getColor(R.color.text_primary))
+            btn.setBackgroundResource(
+                if (isSelected) R.drawable.bg_sub_tab_selected
+                else R.drawable.bg_sub_tab_inactive
+            )
+            btn.setTextColor(
+                if (isSelected) Color.WHITE else getColor(R.color.text_secondary)
+            )
+            btn.setTypeface(
+                btn.typeface,
+                if (isSelected) Typeface.BOLD else Typeface.NORMAL
+            )
         }
         for ((subTab, content) in subTabContentViews) {
             content.visibility = if (subTab == currentSubTab) View.VISIBLE else View.GONE
