@@ -287,10 +287,10 @@ class JoystickOverlay(
             }
         )
 
-        // Speed: one line — [−] [ number ] km/h [+]
+        // Speed: one line — [ number ] km/h (input only, no +/- buttons)
         val speedRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, dp(10))
         }
         val speedInput = EditText(context).apply {
@@ -328,25 +328,6 @@ class JoystickOverlay(
                 true
             } else false
         }
-        fun stepButton(label: String, delta: Double): Button = Button(context).apply {
-            text = label
-            textSize = 16f
-            minWidth = 0
-            minimumWidth = 0
-            setTextColor(TEXT_MAIN)
-            background = rounded(BLUE)
-            setPadding(dp(12), dp(4), dp(12), dp(4))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            setOnClickListener {
-                speedKmh = (speedKmh + delta).coerceIn(0.1, 200.0)
-                MockLocationState.saveJoystickSpeedKmh(context, speedKmh)
-                speedInput.setText(formatSpeed(speedKmh))
-            }
-        }
-        speedRow.addView(stepButton("−", -1.0))
         speedRow.addView(speedInput)
         speedRow.addView(TextView(context).apply {
             text = "km/h"
@@ -354,7 +335,6 @@ class JoystickOverlay(
             setTextColor(TEXT_DIM)
             setPadding(dp(6), 0, dp(6), 0)
         })
-        speedRow.addView(stepButton("+", 1.0))
         if (show("speed")) panel.addView(speedRow)
 
         // Favorites / Collected / Next favorite / Stop, each
