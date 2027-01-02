@@ -263,4 +263,8 @@
     <string name="settings_postcard_always_hide">🚫 永遠隱藏分類</string>
     <string name="settings_postcard_always_hide_sources">🚫 永遠隱藏來源</string>
     <string name="settings_postcard_always_hide_spots">🚫 永遠隱藏地點</string>
+    <string name="history_delete_all">🗑 全部刪除</string>
+    <string name="history_delete_all_title">刪除全部記錄？</string>
+    <string name="history_delete_all_message">這會刪除所有已儲存路線、最近路線和最近座標，無法復原。</string>
+    <string name="toast_history_deleted">記錄已刪除</string>
 </resources>

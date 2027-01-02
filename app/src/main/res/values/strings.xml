@@ -345,4 +345,8 @@
     <string name="settings_fav_preview">Preview</string>
     <string name="settings_postcard_always_hide_sources">🚫 Always hide sources</string>
     <string name="settings_postcard_always_hide_spots">🚫 Always hide spots</string>
+    <string name="history_delete_all">🗑 Delete all</string>
+    <string name="history_delete_all_title">Delete all history?</string>
+    <string name="history_delete_all_message">This deletes all saved routes, recent routes and recent coordinates. This cannot be undone.</string>
+    <string name="toast_history_deleted">History deleted</string>
 </resources>

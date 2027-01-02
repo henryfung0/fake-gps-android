@@ -34,6 +34,19 @@
             android:textColor="@color/text_primary"
             android:textSize="18sp"
             android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/historyDeleteAllBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_button_secondary"
+            android:minWidth="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/history_delete_all"
+            android:textAllCaps="false"
+            android:textColor="@color/accent_red"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <ScrollView

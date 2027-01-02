@@ -1,10 +1,12 @@
 package com.example.fakegps
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -23,6 +25,8 @@ class HistoryActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_history)
         findViewById<Button>(R.id.historyBackBtn).setOnClickListener { finish() }
+        findViewById<Button>(R.id.historyDeleteAllBtn)
+            .setOnClickListener { confirmDeleteAll() }
         renderHistory()
     }
 
@@ -38,6 +42,10 @@ class HistoryActivity : Activity() {
         val recentRoutes = MockLocationState.loadRecentRoutes(this)
         val recentCoords = MockLocationState.loadRecentCoordinates(this)
 
+        // Delete all only makes sense when there is something to delete.
+        findViewById<Button>(R.id.historyDeleteAllBtn).visibility =
+            if (savedRoutes.isEmpty() && recentRoutes.isEmpty() &&
+                recentCoords.isEmpty()) View.GONE else View.VISIBLE
         if (savedRoutes.isEmpty() && recentRoutes.isEmpty() && recentCoords.isEmpty()) {
             container.addView(TextView(this).apply {
                 text = getString(R.string.history_empty)
@@ -67,6 +75,23 @@ class HistoryActivity : Activity() {
                 container.addView(buildCoordRow(coord))
             }
         }
+    }
+
+    private fun confirmDeleteAll() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.history_delete_all_title)
+            .setMessage(R.string.history_delete_all_message)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.history_delete_all) { _, _ ->
+                MockLocationState.saveSavedRoutes(this, emptyList())
+                MockLocationState.saveRecentRoutes(this, emptyList())
+                MockLocationState.saveRecentCoordinates(this, emptyList())
+                renderHistory()
+                Toast.makeText(
+                    this, R.string.toast_history_deleted, Toast.LENGTH_SHORT
+                ).show()
+            }
+            .show()
     }
 
     private fun sectionHeader(resId: Int): TextView = TextView(this).apply {

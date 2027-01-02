@@ -268,4 +268,8 @@
     <string name="settings_postcard_always_hide">🚫 カテゴリを常に隠す</string>
     <string name="settings_postcard_always_hide_sources">🚫 ソースを常に隠す</string>
     <string name="settings_postcard_always_hide_spots">🚫 スポットを常に隠す</string>
+    <string name="history_delete_all">🗑 すべて削除</string>
+    <string name="history_delete_all_title">履歴をすべて削除しますか？</string>
+    <string name="history_delete_all_message">保存したルート、最近のルート、最近の座標をすべて削除します。元に戻せません。</string>
+    <string name="toast_history_deleted">履歴を削除しました</string>
 </resources>
