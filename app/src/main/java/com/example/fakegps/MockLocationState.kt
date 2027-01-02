@@ -65,9 +65,6 @@ object MockLocationState {
     const val LAUNCH_PAGE_POSTCARDS = "postcards"
     const val DEFAULT_LAUNCH_PAGE = LAUNCH_PAGE_MAP
     private val LAUNCH_PAGES = setOf(LAUNCH_PAGE_MAP, LAUNCH_PAGE_POSTCARDS)
-    private const val KEY_FAV_SHOW_POSTCARD_IMAGE = "fav_show_postcard_image"
-    private const val KEY_FAV_SHOW_CATEGORY_ICON = "fav_show_category_icon"
-    private const val KEY_FAV_SPOT_ICON_MODE = "fav_spot_icon_mode"
 
     private const val KEY_SAVED_ROUTES = "saved_routes_json"
     private const val KEY_RECENT_ROUTES = "recent_routes_json"
@@ -461,44 +458,6 @@ object MockLocationState {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putInt(key, kmh)
-            .apply()
-    }
-
-    // Favorite page settings
-    fun loadFavShowPostcardImage(context: Context): Boolean {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_FAV_SHOW_POSTCARD_IMAGE, DEFAULT_FAV_SHOW_POSTCARD_IMAGE)
-    }
-
-    fun saveFavShowPostcardImage(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_FAV_SHOW_POSTCARD_IMAGE, enabled)
-            .apply()
-    }
-
-    fun loadFavShowCategoryIcon(context: Context): Boolean {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_FAV_SHOW_CATEGORY_ICON, DEFAULT_FAV_SHOW_CATEGORY_ICON)
-    }
-
-    fun saveFavShowCategoryIcon(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_FAV_SHOW_CATEGORY_ICON, enabled)
-            .apply()
-    }
-
-    fun loadFavSpotIconMode(context: Context): Int {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getInt(KEY_FAV_SPOT_ICON_MODE, DEFAULT_FAV_SPOT_ICON_MODE)
-    }
-
-    fun saveFavSpotIconMode(context: Context, mode: Int) {
-        if (mode !in 0..2) return
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_FAV_SPOT_ICON_MODE, mode)
             .apply()
     }
 
