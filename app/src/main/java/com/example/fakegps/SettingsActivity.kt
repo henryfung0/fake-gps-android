@@ -34,7 +34,7 @@ import java.nio.charset.StandardCharsets
 /**
  * Third tab: settings with sub-tabs for each category.
  * Top row: Map | Postcards | Settings (main navigation)
- * Second row: General | Map | Map Popup | Route | Favorite | Postcard | Google (settings categories)
+ * Second row: General | Map | Map Popup | Route | Favorite | Postcard | Joystick (settings categories)
  */
 class SettingsActivity : Activity() {
 
@@ -63,7 +63,8 @@ class SettingsActivity : Activity() {
         MAP_POPUP(R.string.settings_category_map_popup, "🗺️"),
         ROUTE(R.string.settings_category_route, "🚗"),
         FAVORITE(R.string.settings_category_favorite, "⭐"),
-        POSTCARD(R.string.settings_category_postcard, "📮")
+        POSTCARD(R.string.settings_category_postcard, "📮"),
+        JOYSTICK(R.string.settings_category_joystick, "🕹")
     }
 
     private lateinit var prefs: SharedPreferences
@@ -172,7 +173,7 @@ class SettingsActivity : Activity() {
         for (subTab in SubTab.values()) {
             val btn = Button(this).apply {
                 text = getString(subTab.titleRes)
-                textSize = 12f
+                textSize = 11f
                 layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
                 isAllCaps = false
                 minHeight = 0
@@ -238,6 +239,7 @@ class SettingsActivity : Activity() {
                 SubTab.ROUTE -> buildRouteContent(content)
                 SubTab.FAVORITE -> buildFavoriteContent(content)
                 SubTab.POSTCARD -> buildPostcardContent(content)
+                SubTab.JOYSTICK -> buildJoystickContent(content)
             }
         }
     }
@@ -1239,6 +1241,130 @@ class SettingsActivity : Activity() {
         postcardPreviewContainer.addView(card)
     }
 
+
+    // ============ JOYSTICK ============
+    private lateinit var joystickPreviewContainer: LinearLayout
+    private val joystickIconButtons = mutableMapOf<String, Button>()
+    private lateinit var joystickEnabledCheck: CheckBox
+
+    private fun buildJoystickContent(content: LinearLayout) {
+        // Preview first, at the top of the Joystick box: floating icon
+        // + expanded panel from the exact same JoystickOverlay code.
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_fav_preview)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        joystickPreviewContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        content.addView(joystickPreviewContainer)
+        buildJoystickPreview()
+
+        joystickEnabledCheck = CheckBox(this).apply {
+            text = getString(R.string.settings_joystick_enabled)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            isChecked = MockLocationState.loadJoystickEnabled(this@SettingsActivity)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(20) }
+            setOnCheckedChangeListener { _, checked ->
+                MockLocationState.saveJoystickEnabled(this@SettingsActivity, checked)
+            }
+        }
+        content.addView(joystickEnabledCheck)
+
+        // Floating icon choice.
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_joystick_icon)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+        val iconRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        for (icon in MockLocationState.JOYSTICK_ICONS) {
+            val btn = Button(this).apply {
+                text = icon
+                textSize = 20f
+                minWidth = 0
+                minimumWidth = 0
+                layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+                    .apply { marginEnd = dp(6) }
+                setOnClickListener {
+                    MockLocationState.saveJoystickIcon(this@SettingsActivity, icon)
+                    styleJoystickIconButtons()
+                    buildJoystickPreview()
+                }
+            }
+            joystickIconButtons[icon] = btn
+            iconRow.addView(btn)
+        }
+        content.addView(iconRow)
+        styleJoystickIconButtons()
+
+        // Panel elements show/hide.
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_joystick_show)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+        for ((key, labelRes) in listOf(
+            "coordinate" to R.string.joystick_show_coordinate,
+            "pad" to R.string.joystick_show_pad,
+            "speed" to R.string.joystick_show_speed,
+            "favorites" to R.string.joystick_show_favorites,
+            "collected" to R.string.joystick_show_collected,
+            "next_favorite" to R.string.joystick_show_next_favorite,
+            "stop" to R.string.joystick_show_stop,
+            "open_app" to R.string.joystick_show_open_app
+        )) {
+            content.addView(CheckBox(this).apply {
+                text = getString(labelRes)
+                textSize = 15f
+                setTextColor(getColor(R.color.text_primary))
+                isChecked = MockLocationState.loadJoystickShow(this@SettingsActivity, key)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4) }
+                setOnCheckedChangeListener { _, checked ->
+                    MockLocationState.saveJoystickShow(this@SettingsActivity, key, checked)
+                    buildJoystickPreview()
+                }
+            })
+        }
+    }
+
+    private fun styleJoystickIconButtons() {
+        val current = MockLocationState.loadJoystickIcon(this)
+        for ((icon, btn) in joystickIconButtons) {
+            styleButton(btn, primary = icon == current)
+        }
+    }
+
+    private fun buildJoystickPreview() {
+        if (!::joystickPreviewContainer.isInitialized) return
+        joystickPreviewContainer.removeAllViews()
+        joystickPreviewContainer.addView(JoystickOverlay.buildPreview(this))
+    }
+
     // ============ REFRESH & HELPERS ============
 
     private fun refresh() {
@@ -1285,6 +1411,14 @@ class SettingsActivity : Activity() {
                 R.string.route_speed_option,
                 MockLocationState.loadRandomSpeedMaxKmh(this, MockLocationState.ROUTE_PROFILE_FOOT)
             )
+        }
+
+        // Joystick
+        if (::joystickEnabledCheck.isInitialized) {
+            joystickEnabledCheck.isChecked =
+                MockLocationState.loadJoystickEnabled(this)
+            styleJoystickIconButtons()
+            buildJoystickPreview()
         }
 
         // Favorite page

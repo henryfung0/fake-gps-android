@@ -24,7 +24,8 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Single source of truth for a Favorite row.
  *
- * Map Favorites and the Settings -> Favorite preview both build rows
+ * Map Favorites, the Settings -> Favorite preview and the joystick
+ * quick-favorites list all build rows
  * through here, so the preview can never drift from the real page
  * (spot background, category/spot chips, thumbnail, buttons).
  * Preview mode only disables the buttons / click actions.
@@ -97,7 +98,8 @@ object FavoriteRowUi {
         preview: Boolean = false,
         onClick: (() -> Unit)? = null,
         onEdit: (() -> Unit)? = null,
-        onRemove: (() -> Unit)? = null
+        onRemove: (() -> Unit)? = null,
+        showButtons: Boolean = true
     ): LinearLayout {
         val row = baseRow(context)
         val info = infoBox(context, card, showCategoryIcon, spotIconMode)
@@ -125,8 +127,10 @@ object FavoriteRowUi {
         ))
         if (showPostcardImage) row.addView(thumbnail(context, card))
         row.addView(info)
-        row.addView(editButton(context, preview, onEdit))
-        row.addView(removeButton(context, preview, onRemove))
+        if (showButtons) {
+            row.addView(editButton(context, preview, onEdit))
+            row.addView(removeButton(context, preview, onRemove))
+        }
         if (!preview && onClick != null) {
             row.setOnClickListener { onClick() }
             info.setOnClickListener { onClick() }
@@ -317,6 +321,18 @@ object FavoriteRowUi {
                 image.setImageBitmap(cached)
                 image.visibility = View.VISIBLE
                 placeholder.visibility = View.GONE
+            } else {
+                // Actually fetch it: previously only an already-cached
+                // bitmap showed, so favorite rows kept the pin
+                // placeholder unless the Postcards tab had loaded
+                // that exact card image first.
+                PostcardImages.load(card) { bitmap ->
+                    if (image.tag == key) {
+                        image.setImageBitmap(bitmap)
+                        image.visibility = View.VISIBLE
+                        placeholder.visibility = View.GONE
+                    }
+                }
             }
         }
         return box

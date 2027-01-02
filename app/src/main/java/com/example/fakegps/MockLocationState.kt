@@ -251,6 +251,44 @@ object MockLocationState {
             .apply()
     }
 
+    // ---- Floating joystick (Settings -> Joystick) ----
+    val JOYSTICK_ICONS = listOf("🕹", "📍", "⭐", "🧭", "🎯", "✈️", "🐾", "🍄")
+    // Panel elements the user can show/hide in Settings -> Joystick.
+    val JOYSTICK_SHOW_KEYS = listOf(
+        "coordinate", "pad", "speed", "favorites",
+        "collected", "next_favorite", "stop", "open_app"
+    )
+
+    fun loadJoystickEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean("joystick_enabled", false)
+
+    fun saveJoystickEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean("joystick_enabled", enabled).apply()
+    }
+
+    fun loadJoystickIcon(context: Context): String {
+        val icon = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("joystick_icon", JOYSTICK_ICONS.first()) ?: JOYSTICK_ICONS.first()
+        return if (icon in JOYSTICK_ICONS) icon else JOYSTICK_ICONS.first()
+    }
+
+    fun saveJoystickIcon(context: Context, icon: String) {
+        if (icon !in JOYSTICK_ICONS) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("joystick_icon", icon).apply()
+    }
+
+    fun loadJoystickShow(context: Context, key: String): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean("joystick_show_$key", true)
+
+    fun saveJoystickShow(context: Context, key: String, show: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean("joystick_show_$key", show).apply()
+    }
+
     fun loadFavShowPostcardImage(context: Context): Boolean {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean(KEY_FAV_SHOW_POSTCARD_IMAGE, true)

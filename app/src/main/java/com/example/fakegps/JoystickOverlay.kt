@@ -18,6 +18,11 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
@@ -49,6 +54,39 @@ class JoystickOverlay(
 
         fun canShow(context: Context): Boolean =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
+
+        /** Settings -> Joystick preview: the collapsed floating icon
+         *  plus the expanded panel, built by the exact same code as
+         *  the real overlay (icon choice + show/hide toggles apply),
+         *  with every control disabled so taps can't move anything. */
+        fun buildPreview(context: Context): LinearLayout {
+            val overlay = JoystickOverlay(context, object : Callbacks {
+                override fun onJoystick(x: Double, y: Double, speedMps: Double) {}
+                override fun onTeleport(favorite: FavoritePlace) {}
+                override fun onStop() {}
+                override fun onOpenApp() {}
+            })
+            val wrap = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            wrap.addView(overlay.buildCollapsedButton(), LinearLayout.LayoutParams(
+                overlay.dp(58), overlay.dp(58)
+            ).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = overlay.dp(12) })
+            wrap.addView(overlay.buildPanel(), LinearLayout.LayoutParams(
+                overlay.dp(250), LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            disableChildren(wrap)
+            return wrap
+        }
+
+        private fun disableChildren(view: View) {
+            view.isEnabled = false
+            view.isClickable = false
+            if (view is android.view.ViewGroup) {
+                for (i in 0 until view.childCount) disableChildren(view.getChildAt(i))
+            }
+        }
     }
 
     private val windowManager =
@@ -67,6 +105,13 @@ class JoystickOverlay(
 
     fun show() {
         if (root != null || !canShow(context)) return
+        // Favorite rows need the postcard behind each place (image,
+        // category, spot background); load once, shared store.
+        if (PostcardsStore.cards == null) {
+            PostcardsLoader.loadAsync { ok, _ ->
+                if (ok && expanded) root?.post { if (expanded) showPanel() }
+            }
+        }
         val frame = FrameLayout(context)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -118,13 +163,8 @@ class JoystickOverlay(
 
     // ---- collapsed blue button ----
 
-    private fun showCollapsed() {
-        val frame = root ?: return
-        expanded = false
-        coordText = null
-        frame.removeAllViews()
-        val button = TextView(context).apply {
-            text = "🕹"
+    private fun buildCollapsedButton(): TextView = TextView(context).apply {
+            text = MockLocationState.loadJoystickIcon(context)
             textSize = 26f
             gravity = Gravity.CENTER
             setTextColor(TEXT_MAIN)
@@ -135,7 +175,14 @@ class JoystickOverlay(
             }
             elevation = dp(6).toFloat()
             contentDescription = loc.getString(R.string.overlay_title)
-        }
+    }
+
+    private fun showCollapsed() {
+        val frame = root ?: return
+        expanded = false
+        coordText = null
+        frame.removeAllViews()
+        val button = buildCollapsedButton()
         frame.addView(
             button,
             FrameLayout.LayoutParams(dp(58), dp(58))
@@ -187,7 +234,7 @@ class JoystickOverlay(
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(context).apply {
-            text = "🕹 ${loc.getString(R.string.overlay_title)}"
+            text = "${MockLocationState.loadJoystickIcon(context)} ${loc.getString(R.string.overlay_title)}"
             textSize = 16f
             setTextColor(TEXT_MAIN)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -207,12 +254,12 @@ class JoystickOverlay(
         coordText = coords
         val status = MockLocationState.status
         setCoordinate(status.latitude, status.longitude)
-        panel.addView(coords)
+        if (show("coordinate")) panel.addView(coords)
 
         val joystick = JoystickView(context) { x, y ->
             callbacks.onJoystick(x, y, speedKmh / 3.6)
         }
-        panel.addView(
+        if (show("pad")) panel.addView(
             joystick,
             LinearLayout.LayoutParams(dp(190), dp(190)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -246,43 +293,101 @@ class JoystickOverlay(
             speedRow.addView(chip)
         }
         styleChips(chips)
-        panel.addView(speedRow)
+        if (show("speed")) panel.addView(speedRow)
 
-        // Favorites / Stop / Collected (when at favorite spot)
-        val actionRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        val favoritesBtn = Button(context).apply {
-            text = "★ ${loc.getString(R.string.overlay_favorites)}"
-            setTextColor(TEXT_MAIN)
-            background = rounded(BLUE)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                .apply { marginEnd = dp(8) }
-            setOnClickListener { showFavorites() }
-        }
-        actionRow.addView(favoritesBtn)
+        // Favorites / Collected / Next favorite / Stop, each
+        // show/hide-able in Settings -> Joystick.
+        val favorites = unifiedFavorites()
+        val current = currentFavorite(favorites)
+        val undo = loadCollectedUndo()
 
-        if (isCurrentSpotFavorite()) {
-            val collectedBtn = Button(context).apply {
-                text = loc.getString(R.string.action_collected_done)
+        if (show("favorites") || show("stop")) {
+            val actionRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            if (show("favorites")) {
+                actionRow.addView(Button(context).apply {
+                    text = "★ ${loc.getString(R.string.overlay_favorites)}"
+                    setTextColor(TEXT_MAIN)
+                    background = rounded(BLUE)
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                    ).apply { marginEnd = dp(8) }
+                    setOnClickListener { showFavorites() }
+                })
+            }
+            if (show("stop")) {
+                actionRow.addView(Button(context).apply {
+                    text = "⏹ ${loc.getString(R.string.overlay_stop)}"
+                    setTextColor(TEXT_MAIN)
+                    background = rounded(Color.parseColor("#C62828"))
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                    )
+                    setOnClickListener { callbacks.onStop() }
+                })
+            }
+            panel.addView(actionRow)
+        }
+
+        // Collected: at a favorite coordinate, one tap marks the
+        // postcard Collected and takes it out of Favorites; tapping
+        // again reverts both. The undo snapshot is kept in prefs so
+        // it still works after the panel/app restarts.
+        val atUndoSpot = undo != null && sameCoordinate(
+            status.latitude, status.longitude, undo.latitude, undo.longitude
+        )
+        if (show("collected") && (current != null || atUndoSpot)) {
+            panel.addView(Button(context).apply {
+                text = if (atUndoSpot && current == null) {
+                    "☑ ${loc.getString(R.string.label_collected)} ↩"
+                } else {
+                    val card = current?.let { findCard(it) }
+                    val done = card != null && card.id in loadCollectedIds()
+                    (if (done) "☑ " else "☐ ") + loc.getString(R.string.label_collected)
+                }
                 setTextColor(TEXT_MAIN)
                 background = rounded(Color.parseColor("#2E7D32"))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    .apply { marginEnd = dp(8) }
-                setOnClickListener { callbacks.onOpenApp() }
-            }
-            actionRow.addView(collectedBtn)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+                setOnClickListener {
+                    if (atUndoSpot && current == null) revertCollected(undo!!)
+                    else if (current != null) markCollected(current)
+                    showPanel()
+                }
+            })
         }
 
-        val stopBtn = Button(context).apply {
-            text = "⏹ ${loc.getString(R.string.overlay_stop)}"
-            setTextColor(TEXT_MAIN)
-            background = rounded(Color.parseColor("#C62828"))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener { callbacks.onStop() }
+        // Next favorite: from the favorite you are on, jump straight
+        // to the next one (wraps around; panel stays open so
+        // Next -> Collected -> Next flows without reopening).
+        if (show("next_favorite") && favorites.isNotEmpty()) {
+            panel.addView(Button(context).apply {
+                text = "⏭ ${loc.getString(R.string.overlay_next_favorite)}"
+                setTextColor(TEXT_MAIN)
+                background = rounded(Color.parseColor("#6A1B9A"))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+                setOnClickListener {
+                    val list = unifiedFavorites()
+                    if (list.isNotEmpty()) {
+                        val idx = list.indexOfFirst { fav ->
+                            sameCoordinate(
+                                MockLocationState.status.latitude,
+                                MockLocationState.status.longitude,
+                                fav.latitude, fav.longitude
+                            )
+                        }
+                        callbacks.onTeleport(list[(idx + 1) % list.size])
+                        showPanel()
+                    }
+                }
+            })
         }
-        actionRow.addView(stopBtn)
-        panel.addView(actionRow)
 
         val openApp = TextView(context).apply {
             text = loc.getString(R.string.overlay_open_app)
@@ -292,7 +397,7 @@ class JoystickOverlay(
             setPadding(0, dp(10), 0, 0)
             setOnClickListener { callbacks.onOpenApp() }
         }
-        panel.addView(openApp)
+        if (show("open_app")) panel.addView(openApp)
         return panel
     }
 
@@ -322,37 +427,218 @@ class JoystickOverlay(
             setOnClickListener { onClick() }
         }
 
-    /** Check if current mock location matches any saved favorite place. */
-    private fun isCurrentSpotFavorite(): Boolean {
-        val status = MockLocationState.status
-        val favorites = MockLocationState.loadFavorites(context)
-        for (fav in favorites) {
-            if (sameCoordinate(status.latitude, status.longitude, fav.latitude, fav.longitude)) {
-                return true
-            }
-        }
-        return false
-    }
+    private fun show(key: String): Boolean =
+        MockLocationState.loadJoystickShow(context, key)
 
     /** Coordinate comparison with ~1 meter tolerance (same as MockLocationState). */
     private fun sameCoordinate(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Boolean {
         return abs(lat1 - lat2) < 1e-5 && abs(lng1 - lng2) < 1e-5
     }
 
-    // ---- quick favorites ----
+    // ---- favorites: same list/UI as Map Favorites ----
+
+    private fun syncPrefs() =
+        context.getSharedPreferences("henrypc_sync", Context.MODE_PRIVATE)
+
+    private fun loadFavTs(): MutableMap<String, Long> {
+        val map = mutableMapOf<String, Long>()
+        try {
+            val obj = JSONObject(syncPrefs().getString("favTs", "{}") ?: "{}")
+            for (key in obj.keys()) map[key] = obj.optLong(key)
+        } catch (_: Exception) {
+        }
+        return map
+    }
+
+    private fun loadCollectedIds(): MutableSet<String> {
+        val set = mutableSetOf<String>()
+        try {
+            val arr = JSONArray(syncPrefs().getString("collected", "[]") ?: "[]")
+            for (i in 0 until arr.length()) set.add(arr.optString(i))
+        } catch (_: Exception) {
+        }
+        return set
+    }
+
+    /** Postcard behind a favorite: by cardId first, else exact coordinate. */
+    private fun findCard(fav: FavoritePlace): Postcard? {
+        val cards = PostcardsStore.cards ?: return null
+        if (fav.cardId != null) cards.firstOrNull { it.id == fav.cardId }?.let { return it }
+        return cards.firstOrNull { card ->
+            card.latitude != null && card.longitude != null &&
+                abs(fav.latitude - card.latitude) < 1e-9 &&
+                abs(fav.longitude - card.longitude) < 1e-9
+        }
+    }
+
+    /** Map favorites + starred coordinate postcards not mirrored yet,
+     *  so the joystick list matches Map Favorites / website stars. */
+    private fun unifiedFavorites(): List<FavoritePlace> {
+        val result = MockLocationState.loadFavorites(context).toMutableList()
+        val cards = PostcardsStore.cards ?: return result
+        val favTs = loadFavTs()
+        for (card in cards) {
+            if ((favTs[card.id] ?: 0L) <= 0L) continue
+            val lat = card.latitude; val lng = card.longitude
+            if (lat == null || lng == null) continue
+            val known = result.any {
+                it.cardId == card.id ||
+                    (abs(it.latitude - lat) < 1e-9 && abs(it.longitude - lng) < 1e-9)
+            }
+            if (!known) {
+                result.add(FavoritePlace(
+                    card.name.ifEmpty {
+                        PostcardsActivity.topicLabelFor(card.topic, Loc.currentLang(context))
+                    }, lat, lng, card.id
+                ))
+            }
+        }
+        return result
+    }
+
+    private fun currentFavorite(favorites: List<FavoritePlace>): FavoritePlace? {
+        val status = MockLocationState.status
+        return favorites.firstOrNull {
+            sameCoordinate(status.latitude, status.longitude, it.latitude, it.longitude)
+        }
+    }
+
+    // ---- Collected toggle (mark + leave Favorites, tap again reverts) ----
+
+    private data class CollectedUndo(
+        val name: String, val latitude: Double, val longitude: Double,
+        val cardId: String?, val wasCollected: Boolean
+    )
+
+    private fun loadCollectedUndo(): CollectedUndo? {
+        val raw = syncPrefs().getString("joystick_collected_undo", null) ?: return null
+        return try {
+            val obj = JSONObject(raw)
+            CollectedUndo(
+                obj.optString("name"), obj.optDouble("lat"), obj.optDouble("lng"),
+                obj.optString("cardId").ifEmpty { null },
+                obj.optBoolean("wasCollected")
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun saveCollectedUndo(undo: CollectedUndo?) {
+        val edit = syncPrefs().edit()
+        if (undo == null) {
+            edit.remove("joystick_collected_undo")
+        } else {
+            edit.putString("joystick_collected_undo", JSONObject().apply {
+                put("name", undo.name); put("lat", undo.latitude)
+                put("lng", undo.longitude); put("cardId", undo.cardId ?: "")
+                put("wasCollected", undo.wasCollected)
+            }.toString())
+        }
+        edit.apply()
+    }
+
+    private fun markCollected(fav: FavoritePlace) {
+        val card = findCard(fav)
+        val cardId = fav.cardId ?: card?.id
+        val collected = loadCollectedIds()
+        val wasCollected = cardId != null && cardId in collected
+        if (cardId != null) collected.add(cardId)
+        val favTs = loadFavTs()
+        if (cardId != null) favTs[cardId] = -System.currentTimeMillis()
+        syncPrefs().edit()
+            .putString("collected", JSONArray(collected.toList()).toString())
+            .putString("favTs", JSONObject().apply {
+                for ((k, v) in favTs) put(k, v)
+            }.toString())
+            .apply()
+        val favs = MockLocationState.loadFavorites(context)
+        favs.removeAll {
+            (cardId != null && it.cardId == cardId) ||
+                sameCoordinate(it.latitude, it.longitude, fav.latitude, fav.longitude)
+        }
+        MockLocationState.saveFavorites(context, favs)
+        saveCollectedUndo(CollectedUndo(fav.name, fav.latitude, fav.longitude, cardId, wasCollected))
+        pushSyncState(collected, favTs)
+        Toast.makeText(context, R.string.action_collected_done, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun revertCollected(undo: CollectedUndo) {
+        val collected = loadCollectedIds()
+        if (undo.cardId != null && !undo.wasCollected) collected.remove(undo.cardId)
+        val favTs = loadFavTs()
+        if (undo.cardId != null) favTs[undo.cardId] = System.currentTimeMillis()
+        syncPrefs().edit()
+            .putString("collected", JSONArray(collected.toList()).toString())
+            .putString("favTs", JSONObject().apply {
+                for ((k, v) in favTs) put(k, v)
+            }.toString())
+            .apply()
+        val favs = MockLocationState.loadFavorites(context)
+        if (favs.none {
+                sameCoordinate(it.latitude, it.longitude, undo.latitude, undo.longitude)
+            }
+        ) {
+            favs.add(FavoritePlace(undo.name, undo.latitude, undo.longitude, undo.cardId))
+            MockLocationState.saveFavorites(context, favs)
+        }
+        saveCollectedUndo(null)
+        pushSyncState(collected, favTs)
+        Toast.makeText(context, R.string.toast_added_favorite, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Partial PUT: server keeps fields we do not send. */
+    private fun pushSyncState(collected: Set<String>, favTs: Map<String, Long>) {
+        val token = syncPrefs().getString("token", null) ?: return
+        Thread {
+            try {
+                val body = JSONObject().apply {
+                    put("collected", JSONArray(collected.toList()))
+                    put("favTs", JSONObject().apply {
+                        for ((k, v) in favTs) put(k, v)
+                    })
+                    put("favorites", JSONArray(
+                        favTs.filterValues { it > 0 }.keys.toList()))
+                }
+                val conn = URL("https://henrypc.vercel.app/api/state")
+                    .openConnection() as HttpURLConnection
+                conn.requestMethod = "PUT"
+                conn.doOutput = true
+                conn.connectTimeout = 15000
+                conn.readTimeout = 30000
+                conn.setRequestProperty("Authorization", "Bearer $token")
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+                conn.responseCode
+                conn.disconnect()
+            } catch (e: Exception) {
+                AppLog.warn("Joystick collected push failed", e, tag = "JoystickOverlay")
+            }
+        }.start()
+    }
+
+    // ---- quick favorites: same FavoriteRowUi as Map Favorites /
+    // Settings Favorite preview (postcard image, category chip,
+    // spot icon / spot background per Favorite settings) ----
 
     private fun showFavorites() {
         val frame = root ?: return
-        clampToScreen(dp(260))
+        clampToScreen(dp(300))
         frame.removeAllViews()
         coordText = null
+        if (PostcardsStore.cards == null) {
+            PostcardsLoader.loadAsync { ok, _ ->
+                if (ok && root != null && !expanded) Unit
+                else if (ok && root != null) root?.post { showFavorites() }
+            }
+        }
 
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = panelBackground()
             setPadding(dp(14), dp(10), dp(14), dp(14))
             elevation = dp(8).toFloat()
-            layoutParams = FrameLayout.LayoutParams(dp(260), FrameLayout.LayoutParams.WRAP_CONTENT)
+            layoutParams = FrameLayout.LayoutParams(dp(300), FrameLayout.LayoutParams.WRAP_CONTENT)
         }
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -367,7 +653,7 @@ class JoystickOverlay(
         panel.addView(header)
         attachDrag(header) { }
 
-        val favorites = MockLocationState.loadFavorites(context)
+        val favorites = unifiedFavorites()
         if (favorites.isEmpty()) {
             panel.addView(TextView(context).apply {
                 text = loc.getString(R.string.overlay_no_favorites)
@@ -377,38 +663,22 @@ class JoystickOverlay(
         } else {
             val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             for (fav in favorites) {
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(10), dp(8), dp(10), dp(8))
-                    background = rounded(Color.parseColor("#1E293B"))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = dp(8) }
-                    isClickable = true
-                    setOnClickListener {
+                list.addView(FavoriteRowUi.buildPlaceRow(
+                    context, fav, findCard(fav),
+                    MockLocationState.loadFavShowPostcardImage(context),
+                    MockLocationState.loadFavShowCategoryIcon(context),
+                    MockLocationState.loadFavSpotIconMode(context),
+                    onClick = {
                         callbacks.onTeleport(fav)
                         showCollapsed()
-                    }
-                }
-                row.addView(TextView(context).apply {
-                    text = "★ ${fav.name}"
-                    textSize = 15f
-                    setTextColor(TEXT_MAIN)
-                    maxLines = 1
-                })
-                row.addView(TextView(context).apply {
-                    text = "${MockLocationState.formatCoord(fav.latitude)}, " +
-                        MockLocationState.formatCoord(fav.longitude)
-                    textSize = 11f
-                    setTextColor(TEXT_DIM)
-                })
-                list.addView(row)
+                    },
+                    showButtons = false
+                ))
             }
             panel.addView(ScrollView(context).apply {
                 addView(list)
                 layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(320)
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(340)
                 )
             })
         }
