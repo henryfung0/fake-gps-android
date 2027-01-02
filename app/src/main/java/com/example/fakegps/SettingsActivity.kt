@@ -1022,19 +1022,29 @@ class SettingsActivity : Activity() {
         buildFavoritePreview()
     }
 
+    private lateinit var postcardPreviewContainer: LinearLayout
+
     private fun buildPostcardContent(content: LinearLayout) {
+        // Preview first, at the top of the Postcard box: a mock card
+        // showing exactly the elements ticked below.
         content.addView(TextView(this).apply {
-            text = "Postcard settings coming soon..."
+            text = getString(R.string.settings_fav_preview)
             textSize = 16f
-            setTextColor(getColor(R.color.text_secondary))
-            gravity = android.view.Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-            )
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
+        postcardPreviewContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        content.addView(postcardPreviewContainer)
+        buildPostcardPreview()
 
         content.addView(TextView(this).apply {
-            text = "Planned features:"
+            text = getString(R.string.settings_postcard_show)
             textSize = 16f
             setTextColor(getColor(R.color.text_primary))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -1042,21 +1052,191 @@ class SettingsActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(24) }
         })
-
-        val items = listOf(
-            "Postcard image loading options",
-            "Auto-refresh interval",
-            "Notification preferences",
-            "Sync options"
-        )
-        for (item in items) {
-            content.addView(TextView(this).apply {
-                text = "• $item"
-                textSize = 14f
-                setTextColor(getColor(R.color.text_secondary))
-                setPadding(0, dp(8), 0, 0)
+        for ((key, labelRes) in listOf(
+            "image" to R.string.postcard_show_image,
+            "category" to R.string.postcard_show_category,
+            "source" to R.string.postcard_show_source,
+            "favorite" to R.string.postcard_show_favorite,
+            "name_coordinate" to R.string.postcard_show_name_coordinate,
+            "date" to R.string.postcard_show_date,
+            "details" to R.string.postcard_show_details,
+            "collected" to R.string.postcard_show_collected,
+            "fly" to R.string.postcard_show_fly,
+            "report" to R.string.postcard_show_report
+        )) {
+            content.addView(CheckBox(this).apply {
+                text = getString(labelRes)
+                textSize = 15f
+                setTextColor(getColor(R.color.text_primary))
+                isChecked = MockLocationState.loadPostcardShow(this@SettingsActivity, key)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4) }
+                setOnCheckedChangeListener { _, checked ->
+                    MockLocationState.savePostcardShow(this@SettingsActivity, key, checked)
+                    buildPostcardPreview()
+                }
             })
         }
+
+        // Categories always hidden in the Postcards grid, whatever the
+        // Category filter there says.
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_postcard_always_hide)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+        val alwaysHide = MockLocationState.loadAlwaysHideCategories(this).toMutableSet()
+        val categories = listOf(
+            "cat", "dog", "bird", "frog", "rabbit", "animals", "unknown",
+            "pokemon", "minions", "sanrio", "disney", "snoopy", "ghibli",
+            "anime", "one-piece", "dragon-ball", "gundam", "mario",
+            "kirby", "chiikawa", "doraemon", "shin-chan", "anpanman",
+            "sumikko", "mofusand", "rilakkuma", "capybara", "spongebob",
+            "sailor-moon", "demon-slayer", "duck", "turtle", "deer",
+            "fox", "dolphin", "dinosaur", "fish", "mt-fuji", "cartoon", "mural"
+        )
+        for (cat in categories) {
+            content.addView(CheckBox(this).apply {
+                text = PostcardsActivity.topicLabelFor(cat, currentLang()) +
+                    if (cat in alwaysHide) "  🚫" else ""
+                textSize = 15f
+                setTextColor(getColor(R.color.text_primary))
+                isChecked = cat in alwaysHide
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(2) }
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) alwaysHide.add(cat) else alwaysHide.remove(cat)
+                    MockLocationState.saveAlwaysHideCategories(
+                        this@SettingsActivity, alwaysHide
+                    )
+                }
+            })
+        }
+    }
+
+    private fun buildPostcardPreview() {
+        if (!::postcardPreviewContainer.isInitialized) return
+        postcardPreviewContainer.removeAllViews()
+        fun show(key: String) = MockLocationState.loadPostcardShow(this, key)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_card)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(dp(220),
+                ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        if (show("image")) {
+            val imgBox = android.widget.FrameLayout(this).apply {
+                setBackgroundColor(getColor(R.color.bg_input))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(130)
+                )
+            }
+            imgBox.addView(TextView(this).apply {
+                text = "🐱"
+                textSize = 54f
+                gravity = android.view.Gravity.CENTER
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            })
+            val badges = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.START }
+            }
+            if (show("category")) badges.addView(TextView(this).apply {
+                text = "🐱"; textSize = 14f
+                setBackgroundResource(R.drawable.bg_chip)
+                setPadding(dp(6), dp(3), dp(6), dp(3))
+            })
+            if (show("source")) badges.addView(TextView(this).apply {
+                text = "◎"; textSize = 14f
+                setBackgroundResource(R.drawable.bg_chip)
+                setPadding(dp(6), dp(3), dp(6), dp(3))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4) }
+            })
+            imgBox.addView(badges)
+            if (show("favorite")) imgBox.addView(TextView(this).apply {
+                text = "☆"; textSize = 20f
+                setTextColor(0xFFD97706.toInt())
+                setBackgroundResource(R.drawable.bg_chip)
+                setPadding(dp(8), dp(2), dp(8), dp(2))
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END }
+            })
+            card.addView(imgBox)
+        }
+        if (show("name_coordinate")) card.addView(TextView(this).apply {
+            text = "Tokyo Tower"
+            textSize = 14f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        })
+        val meta = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) }
+        }
+        if (show("date")) meta.addView(TextView(this).apply {
+            text = "27-01-02"; textSize = 11f
+            setTextColor(getColor(R.color.text_secondary))
+            layoutParams = LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        if (show("details")) meta.addView(TextView(this).apply {
+            text = "Details"; textSize = 11f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(R.color.text_secondary))
+        })
+        card.addView(meta)
+        if (show("report")) card.addView(TextView(this).apply {
+            text = "⚠ Report error"; textSize = 11f
+            setTextColor(getColor(R.color.accent_red))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) }
+        })
+        val foot = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        if (show("collected")) foot.addView(TextView(this).apply {
+            text = "☐ Collected"; textSize = 12f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        if (show("fly")) foot.addView(TextView(this).apply {
+            text = "✈"; textSize = 15f
+            setTextColor(getColor(R.color.text_primary))
+            setBackgroundResource(R.drawable.bg_button_green)
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+        })
+        card.addView(foot)
+        postcardPreviewContainer.addView(card)
     }
 
     // ============ REFRESH & HELPERS ============

@@ -220,6 +220,24 @@ object MockLocationState {
             .edit().putBoolean("popup_show_$key", show).apply()
     }
 
+    // Postcard card elements shown in the Postcards grid.
+    fun loadPostcardShow(context: Context, key: String): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean("postcard_show_$key", true)
+    fun savePostcardShow(context: Context, key: String, show: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean("postcard_show_$key", show).apply()
+    }
+    // Categories always hidden in the Postcards grid, whatever the
+    // Category filter in the Postcards menu says.
+    fun loadAlwaysHideCategories(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getStringSet("postcard_always_hide_categories", emptySet()) ?: emptySet()
+    fun saveAlwaysHideCategories(context: Context, cats: Set<String>) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putStringSet("postcard_always_hide_categories", cats).apply()
+    }
+
     fun loadLaunchPage(context: Context): String {
         val page = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_LAUNCH_PAGE, DEFAULT_LAUNCH_PAGE) ?: DEFAULT_LAUNCH_PAGE

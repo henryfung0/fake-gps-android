@@ -1465,6 +1465,7 @@ class PostcardsActivity : Activity() {
         }
         filtered = allCards.filter { card ->
             card.topic !in catEx &&
+                card.topic !in MockLocationState.loadAlwaysHideCategories(this) &&
                 card.source !in srcEx &&
                 spotOf(card) !in spotEx &&
                 (offsetOf(card)?.let { it !in tzEx } ?: true) &&
@@ -2077,6 +2078,18 @@ class PostcardsActivity : Activity() {
         val isCollected = card.id in collected
         val isWrong = card.id in wrong
         val spot = spotOf(card)
+        fun showEl(key: String) =
+            if (MockLocationState.loadPostcardShow(this, key)) View.VISIBLE else View.GONE
+        holder.imageBox.visibility = showEl("image")
+        holder.catBadge.visibility = showEl("category")
+        holder.srcBadge.visibility = showEl("source")
+        holder.starBtn.visibility = showEl("favorite")
+        holder.coordText.visibility = showEl("name_coordinate")
+        holder.addedText.visibility = showEl("date")
+        holder.detailsToggle.visibility = showEl("details")
+        holder.collectedToggle.visibility = showEl("collected")
+        holder.flyBtn.visibility = showEl("fly")
+        holder.reportBtn.visibility = showEl("report")
 
         holder.root.setOnClickListener { showCardDialog(card) }
         holder.imageBox.setOnClickListener { showImageZoom(card) }
