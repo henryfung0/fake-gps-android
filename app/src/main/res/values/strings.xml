@@ -259,6 +259,10 @@
     <string name="launch_page_postcards">Postcards</string>
     <string name="jitter_help_title">What is ±2m drift?</string>
     <string name="jitter_help_message">Adds a small random offset of up to ±2 meters to every mock location update, so apps that expect GPS to slightly move keep working. Turn it off to report the exact selected point.</string>
+    <string name="settings_route_preview">Route preview</string>
+    <string name="settings_route_icon_size">Numbered icon size</string>
+    <string name="settings_route_icon_color">Numbered icon color</string>
+    <string name="settings_route_line_color">Route line color</string>
     <string name="settings_route_speed">🚗 Route speed</string>
     <string name="settings_default_car_speed">Car default speed</string>
     <string name="settings_default_foot_speed">Walk default speed</string>

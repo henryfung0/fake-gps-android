@@ -315,6 +315,9 @@
     var routeWaypoints = [];
     var routeWpMarkers = [];
     var routeLine = null;
+    var routeIconSize = 26;
+    var routeIconColor = '#3b82f6';
+    var routeLineColor = '#3b82f6';
     var postcardLayer = null;
     var currentStyle = 'dark';
     var mapStyles = {
@@ -510,11 +513,17 @@
     };
 
     function makeRouteMarker(lat, lng, index) {
+      var size = routeIconSize;
       var icon = L.divIcon({
         className: 'route-wp-icon',
-        html: String(index + 1),
-        iconSize: [26, 26],
-        iconAnchor: [13, 13]
+        html: '<div style="background:' + routeIconColor + ';color:#fff;' +
+          'border-radius:50%;width:' + size + 'px;height:' + size + 'px;' +
+          'display:flex;align-items:center;justify-content:center;' +
+          'font-size:' + Math.round(size * 0.5) + 'px;font-weight:700;' +
+          'border:2px solid #fff;box-sizing:border-box;' +
+          'box-shadow:0 1px 4px rgba(0,0,0,0.5);">' + String(index + 1) + '</div>',
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2]
       });
       return L.marker([lat, lng], {
         icon: icon,
@@ -535,6 +544,22 @@
       if (map && routeLine) map.removeLayer(routeLine);
       routeLine = null;
     }
+
+    window.setRouteStyle = function (size, iconColor, lineColor) {
+      if (size) routeIconSize = Math.max(18, Math.min(44, Number(size) || 26));
+      if (iconColor) routeIconColor = iconColor;
+      if (lineColor) routeLineColor = lineColor;
+      // Redraw existing numbered icons + line in the new style.
+      if (map && routeWaypoints.length) {
+        var pts = routeWaypoints.slice();
+        clearRouteMarkers();
+        routeWaypoints = pts;
+        for (var i = 0; i < pts.length; i++) {
+          routeWpMarkers.push(makeRouteMarker(pts[i][0], pts[i][1], i));
+        }
+      }
+      if (routeLine) routeLine.setStyle({ color: routeLineColor });
+    };
 
     window.setRouteMode = function (active) {
       routeMode = !!active;
@@ -576,7 +601,7 @@
       }
       if (latlngs.length < 2) return;
       routeLine = L.polyline(latlngs, {
-        color: color || '#3b82f6',
+        color: color || routeLineColor,
         weight: 5,
         opacity: 0.9,
         lineJoin: 'round',

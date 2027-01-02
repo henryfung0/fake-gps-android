@@ -302,7 +302,7 @@ class JoystickOverlay(
             inputType = InputType.TYPE_CLASS_NUMBER or
                 InputType.TYPE_NUMBER_FLAG_DECIMAL
             imeOptions = EditorInfo.IME_ACTION_DONE
-            selectAllOnFocus = true
+            setSelectAllOnFocus(true)
             background = rounded(Color.parseColor("#37474F"))
             setPadding(dp(8), dp(6), dp(8), dp(6))
             layoutParams = LinearLayout.LayoutParams(dp(76), LinearLayout.LayoutParams.WRAP_CONTENT)

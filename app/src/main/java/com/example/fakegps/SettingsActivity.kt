@@ -86,6 +86,10 @@ class SettingsActivity : Activity() {
     private val mapStyleButtons = mutableMapOf<String, Button>()
     private val popupSizeButtons = mutableMapOf<String, Button>()
     private val launchPageButtons = mutableMapOf<String, Button>()
+    private lateinit var routePreviewContainer: LinearLayout
+    private lateinit var routeIconSizeLabel: TextView
+    private val routeIconColorButtons = mutableMapOf<String, Button>()
+    private val routeLineColorButtons = mutableMapOf<String, Button>()
     private lateinit var jitterCheck: CheckBox
     private lateinit var jitterHelpBtn: Button
     private lateinit var carSpeedBtn: Button
@@ -824,11 +828,122 @@ class SettingsActivity : Activity() {
     }
 
     private fun buildRouteContent(content: LinearLayout) {
+        // Preview first: numbered icons 1-2-3 joined by the route line,
+        // exactly the size/colors used on the real map.
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_route_preview)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        routePreviewContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(14) }
+        }
+        content.addView(routePreviewContainer)
+
+        fun routeHeading(res: Int) {
+            content.addView(TextView(this).apply {
+                text = getString(res)
+                textSize = 16f
+                setTextColor(getColor(R.color.text_primary))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(24) }
+            })
+        }
+        // Numbered icon size - / +
+        routeHeading(R.string.settings_route_icon_size)
+        val sizeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        fun sizeBtn(label: String, delta: Int) = Button(this).apply {
+            text = label; textSize = 20f; minWidth = 0; minimumWidth = 0
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(48))
+            setOnClickListener {
+                MockLocationState.saveRouteIconSizeDp(this@SettingsActivity,
+                    MockLocationState.loadRouteIconSizeDp(this@SettingsActivity) + delta)
+                buildRoutePreview()
+            }
+        }
+        sizeRow.addView(sizeBtn("−", -2))
+        routeIconSizeLabel = TextView(this).apply {
+            textSize = 16f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(getColor(R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        sizeRow.addView(routeIconSizeLabel)
+        sizeRow.addView(sizeBtn("+", 2))
+        content.addView(sizeRow)
+
+        // Icon color + line color swatches.
+        fun colorRow(headingRes: Int, buttons: MutableMap<String, Button>,
+                     load: () -> String, save: (String) -> Unit) {
+            routeHeading(headingRes)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) }
+            }
+            for (color in MockLocationState.ROUTE_COLORS) {
+                val btn = Button(this).apply {
+                    text = "●"
+                    textSize = 20f
+                    minWidth = 0; minimumWidth = 0
+                    setTextColor(android.graphics.Color.parseColor(
+                        MockLocationState.routeColorHex(color)))
+                    layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+                        .apply { marginEnd = dp(6) }
+                    setOnClickListener {
+                        save(color)
+                        for ((c, b) in buttons) styleButton(b, primary = c == color)
+                        // Keep the swatch dot in its own color.
+                        for ((c, b) in buttons) b.setTextColor(
+                            android.graphics.Color.parseColor(
+                                MockLocationState.routeColorHex(c)))
+                        buildRoutePreview()
+                    }
+                }
+                buttons[color] = btn
+                row.addView(btn)
+            }
+            val current = load()
+            for ((c, b) in buttons) {
+                styleButton(b, primary = c == current)
+                b.setTextColor(android.graphics.Color.parseColor(
+                    MockLocationState.routeColorHex(c)))
+            }
+            content.addView(row)
+        }
+        colorRow(R.string.settings_route_icon_color, routeIconColorButtons,
+            { MockLocationState.loadRouteIconColor(this) },
+            { MockLocationState.saveRouteIconColor(this, it) })
+        colorRow(R.string.settings_route_line_color, routeLineColorButtons,
+            { MockLocationState.loadRouteLineColor(this) },
+            { MockLocationState.saveRouteLineColor(this, it) })
+        buildRoutePreview()
+
         content.addView(TextView(this).apply {
             text = getString(R.string.settings_route_speed)
             textSize = 16f
             setTextColor(getColor(R.color.text_primary))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
         })
 
         fun speedBtn(onClick: () -> Unit): Button = Button(this).apply {
@@ -917,6 +1032,44 @@ class SettingsActivity : Activity() {
         jitterRow.addView(jitterCheck)
         jitterRow.addView(jitterHelpBtn)
         content.addView(jitterRow)
+    }
+
+    private fun buildRoutePreview() {
+        if (!::routePreviewContainer.isInitialized) return
+        routePreviewContainer.removeAllViews()
+        if (::routeIconSizeLabel.isInitialized) {
+            routeIconSizeLabel.text =
+                "${MockLocationState.loadRouteIconSizeDp(this)} dp"
+        }
+        val size = MockLocationState.loadRouteIconSizeDp(this)
+        val iconColor = android.graphics.Color.parseColor(
+            MockLocationState.routeColorHex(MockLocationState.loadRouteIconColor(this)))
+        val lineColor = android.graphics.Color.parseColor(
+            MockLocationState.routeColorHex(MockLocationState.loadRouteLineColor(this)))
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        for (i in 1..3) {
+            if (i > 1) row.addView(View(this).apply {
+                setBackgroundColor(lineColor)
+                layoutParams = LinearLayout.LayoutParams(dp(56), dp(5))
+            })
+            row.addView(TextView(this).apply {
+                text = i.toString()
+                textSize = size * 0.5f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(android.graphics.Color.WHITE)
+                gravity = android.view.Gravity.CENTER
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(iconColor)
+                    setStroke(dp(2), android.graphics.Color.WHITE)
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+            })
+        }
+        routePreviewContainer.addView(row)
     }
 
     private fun buildFavoriteContent(content: LinearLayout) {

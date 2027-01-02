@@ -212,6 +212,37 @@ object MockLocationState {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putString("map_point_color", color).apply()
     }
+    // Route numbered waypoint icons + route line (Settings -> Route).
+    val ROUTE_COLORS = MAP_POINT_COLORS
+    fun routeColorHex(color: String): String = when (color) {
+        "green" -> "#10b981"; "red" -> "#dc2626"; "purple" -> "#9333ea"
+        "orange" -> "#ea580c"; "black" -> "#0f172a"; else -> "#3b82f6"
+    }
+    fun loadRouteIconSizeDp(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt("route_icon_size_dp", 26).coerceIn(18, 44)
+    fun saveRouteIconSizeDp(context: Context, sizeDp: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt("route_icon_size_dp", sizeDp.coerceIn(18, 44)).apply()
+    }
+    fun loadRouteIconColor(context: Context): String {
+        val c = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("route_icon_color", "blue") ?: "blue"
+        return if (c in ROUTE_COLORS) c else "blue"
+    }
+    fun saveRouteIconColor(context: Context, color: String) {
+        if (color in ROUTE_COLORS) context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("route_icon_color", color).apply()
+    }
+    fun loadRouteLineColor(context: Context): String {
+        val c = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("route_line_color", "blue") ?: "blue"
+        return if (c in ROUTE_COLORS) c else "blue"
+    }
+    fun saveRouteLineColor(context: Context, color: String) {
+        if (color in ROUTE_COLORS) context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("route_line_color", color).apply()
+    }
     // name / coordinate / copy / favorite / postcard / distance visibility in Map popup.
     fun loadPopupShow(context: Context, key: String): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

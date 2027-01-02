@@ -299,6 +299,7 @@ class MainActivity : Activity() {
                 applyMapButtonVisibility()
                 mapWebView.evaluateJavascript("setPopupSize('$popupSize');", null)
                 applyPopupSettings()
+                applyRouteStyle()
             }
 
             override fun onReceivedError(
@@ -1041,6 +1042,7 @@ class MainActivity : Activity() {
         popupSize = size
         mapWebView.evaluateJavascript("setPopupSize('$size');", null)
         applyPopupSettings()
+        applyRouteStyle()
         MockLocationState.pendingRoute?.let { pending ->
             MockLocationState.pendingRoute = null
             loadSavedRoute(pending)
@@ -1066,6 +1068,18 @@ class MainActivity : Activity() {
                 "if(window.setMapButtons)setMapButtons($compass,$zoomIn,$zoomOut);", null
             )
         }
+    }
+
+    private fun applyRouteStyle() {
+        if (!::mapWebView.isInitialized) return
+        val size = MockLocationState.loadRouteIconSizeDp(this)
+        val icon = MockLocationState.routeColorHex(
+            MockLocationState.loadRouteIconColor(this))
+        val line = MockLocationState.routeColorHex(
+            MockLocationState.loadRouteLineColor(this))
+        mapWebView.evaluateJavascript(
+            "if(window.setRouteStyle)setRouteStyle($size,'$icon','$line');", null
+        )
     }
 
     private fun applyPopupSettings() {
@@ -1342,11 +1356,8 @@ class MainActivity : Activity() {
     private fun setRoutePolylineOnMap(points: List<GeoPoint>) {
         val array = JSONArray()
         for (p in points) array.put(JSONArray().put(p.latitude).put(p.longitude))
-        val color = if (routeProfile == MockLocationState.ROUTE_PROFILE_FOOT) {
-            "#10b981"
-        } else {
-            "#3b82f6"
-        }
+        val color = MockLocationState.routeColorHex(
+            MockLocationState.loadRouteLineColor(this))
         mapWebView.evaluateJavascript("setRoutePolyline($array, '$color');", null)
     }
 
