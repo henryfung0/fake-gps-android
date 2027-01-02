@@ -31,6 +31,8 @@ jobs:
         cache: gradle
 
     - name: Build
+      env:
+        SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
       run: chmod +x gradlew && ./gradlew assembleDebug
 
     - name: Upload Artifact

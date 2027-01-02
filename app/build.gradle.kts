@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val sentryDsn: String = (project.findProperty("sentryDsn") as? String)
+    ?: System.getenv("SENTRY_DSN")
+    ?: ""
+
 android {
     namespace = "com.example.fakegps"
     compileSdk = 33
@@ -14,6 +18,13 @@ android {
         targetSdk = 33
         versionCode = 5
         versionName = "1.4.0"
+
+        val escapedDsn = sentryDsn.replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "SENTRY_DSN", "\"$escapedDsn\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
@@ -45,5 +56,7 @@ android {
 dependencies {
     implementation("org.jetbrains.kotlin:kotlin-stdlib:1.9.24")
     implementation("androidx.core:core:1.10.1")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("com.google.android.gms:play-services-location:21.0.1")
+    implementation("io.sentry:sentry-android-core:8.69.1")
 }

@@ -25,6 +25,7 @@ Releases are built automatically by CI when a `v*` tag is pushed.
 - 📮 **Postcards tab** — browse Pikmin postcards synced live from [henrypc.vercel.app](https://henrypc.vercel.app) (`/meta.json`, `/data/data<N>.json`, `/api/cards`) in the Map page's dark theme; ☰ top-left menu (scrolling) has the website settings — Category / Source / Spot / Timezone / Order / Columns / Hide; each card has **Collected** (bottom-left), a **☆ star** to favorite, and **✈ Fly there**, which jumps back to the Map with the coordinate filled in, ready for you to press Start mocking
 - 🔐 **Google sync** — sign in with the same Google account as the website (browser login via `/api/auth?action=login&return=app`, returns through the `henrypc://auth` deep link); Collected/Reported marks and settings (sort, columns, hide toggles, category/spot exclusions) sync both ways through `/api/state` with a Bearer session token, and are kept locally when offline
 - 📴 **Offline fallback** — if map tiles/scripts can't load, the picker falls back to manual coordinates and favorites
+- 🪵 **Crash & error logging** — uncaught crashes plus key app events (mock start/stop, FLP failures, update/search/sync errors) are sent to [Sentry](https://sentry.io) when a DSN is configured (see Build)
 
 ## Requirements
 
@@ -60,6 +61,8 @@ Requirements: JDK 17 and the Android SDK with Platform 33 and Build-Tools 34.0.0
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
+Sentry error reporting is optional: pass a DSN at build time via `SENTRY_DSN=https://... ./gradlew assembleDebug` or `./gradlew assembleDebug -PsentryDsn=https://...`. When empty, the Sentry SDK is disabled and the app logs only to logcat (`adb logcat -s FakeGPS:* MockLocationService:*`). CI reads the DSN from the `SENTRY_DSN` repository secret.
+
 CI (`.github/workflows/android.yml`) builds on every push/PR to `main` and uploads the debug APK as an artifact.
 
 ## Project Structure
@@ -69,6 +72,8 @@ app/src/main/
 ├── AndroidManifest.xml
 ├── assets/map.html                  # Leaflet map picker + offline fallback
 ├── java/com/example/fakegps/
+│   ├── FakeGpsApp.kt                # Application class initializing logging
+│   ├── AppLog.kt                    # Logcat + Sentry breadcrumbs/error events
 │   ├── MainActivity.kt              # UI, search, favorites, map bridge
 │   ├── PostcardsActivity.kt         # Postcards tab: henrypc sync, filters, tap-to-set mock GPS
 │   ├── MockLocationService.kt       # Foreground service pushing mock locations (GPS + network)

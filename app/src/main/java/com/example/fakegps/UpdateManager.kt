@@ -22,6 +22,7 @@ data class UpdateInfo(
 )
 
 object UpdateManager {
+    private const val TAG = "UpdateManager"
     private const val RELEASES_API =
         "https://api.github.com/repos/henryfung0/fake-gps-android/releases/latest"
     private const val USER_AGENT = "FakeGPSAndroid"
@@ -36,7 +37,8 @@ object UpdateManager {
             val name = context.packageManager
                 .getPackageInfo(context.packageName, 0).versionName
             name ?: "0.0.0"
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("Failed to read app version", e, tag = TAG)
             "0.0.0"
         }
     }
@@ -82,7 +84,8 @@ object UpdateManager {
                 } else {
                     null
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.error("Update check failed", e, tag = TAG)
                 null
             }
             onResult(info)
@@ -98,7 +101,10 @@ object UpdateManager {
             setRequestProperty("User-Agent", USER_AGENT)
         }
         try {
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                AppLog.warn("Update check HTTP ${connection.responseCode}", tag = TAG)
+                return null
+            }
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(body)
             val tag = json.optString("tag_name").trim()
@@ -146,7 +152,8 @@ object UpdateManager {
         Thread {
             val result = try {
                 downloadApk(appContext, info, onProgress)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                AppLog.error("Update download failed", e, tag = TAG)
                 null
             }
             onDone(result)
@@ -229,15 +236,16 @@ object UpdateManager {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("Cannot open unknown-sources settings, falling back", e, tag = TAG)
             try {
                 context.startActivity(
                     Intent(Settings.ACTION_SECURITY_SETTINGS).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                 )
-            } catch (_: Exception) {
-                // No settings screen available; nothing else we can do.
+            } catch (e2: Exception) {
+                AppLog.warn("No settings screen for unknown sources", e2, tag = TAG)
             }
         }
     }
@@ -256,9 +264,11 @@ object UpdateManager {
             }
             context.startActivity(intent)
             true
-        } catch (_: ActivityNotFoundException) {
+        } catch (e: ActivityNotFoundException) {
+            AppLog.warn("No installer activity found", e, tag = TAG)
             false
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("Failed to launch installer", e, tag = TAG)
             false
         }
     }
