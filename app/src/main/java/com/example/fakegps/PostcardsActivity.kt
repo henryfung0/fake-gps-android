@@ -285,7 +285,6 @@ class PostcardsActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        AppLog.info("onNewIntent: data=${intent.data}", tag = TAG)
         handleAuthIntent(intent)
     }
 
@@ -1142,19 +1141,14 @@ class PostcardsActivity : Activity() {
     }
 
     private fun persistLocal() {
-        AppLog.info("persistLocal: saving token=$authToken, user=$userLabel", tag = TAG)
-        val success = prefs.edit()
+        prefs.edit()
             .putString("token", authToken)
             .putString("user", userLabel)
             .putString("collected", JSONArray(collected.toList()).toString())
             .putString("wrong", JSONArray(wrong.toList()).toString())
             .putString("favTs", favTsJson().toString())
             .putString("settings", settingsSnapshot().toString())
-            .commit()
-        AppLog.info("persistLocal: commit result=$success", tag = TAG)
-        // Verify immediately
-        val savedToken = prefs.getString("token", "NOT_FOUND")
-        AppLog.info("persistLocal: verification read token=$savedToken", tag = TAG)
+            .apply()
     }
 
     private fun updateAuthUi() {
@@ -1215,14 +1209,11 @@ class PostcardsActivity : Activity() {
 
     private fun handleAuthIntent(intent: Intent?): Boolean {
         val data = intent?.data ?: return false
-        AppLog.info("handleAuthIntent: data=$data, scheme=${data.scheme}, host=${data.host}, query=${data.query}", tag = TAG)
         if (data.scheme != "henrypc" || data.host != "auth") return false
         val token = data.getQueryParameter("token") ?: return false
         if (token.isEmpty()) return false
-        AppLog.info("handleAuthIntent: got token, saving...", tag = TAG)
         authToken = token
         persistLocal()
-        AppLog.info("handleAuthIntent: persistLocal done, authToken=$authToken", tag = TAG)
         updateAuthUi()
         Toast.makeText(this, R.string.toast_signed_in_syncing, Toast.LENGTH_SHORT).show()
         fetchStateAndMerge()
