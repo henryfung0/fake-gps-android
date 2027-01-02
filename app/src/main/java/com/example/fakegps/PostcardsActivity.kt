@@ -2179,7 +2179,11 @@ class PostcardsActivity : Activity() {
             }
         }
         val showSrc = card.source.isNotEmpty() || srcDom.isNotEmpty()
-        holder.srcBadge.visibility = if (showSrc) View.VISIBLE else View.GONE
+        // Respect Settings -> Postcard "Source badge" hide toggle too
+        // (left badges: category + source; right: favorite star).
+        holder.srcBadge.visibility =
+            if (showSrc && MockLocationState.loadPostcardShow(this, "source"))
+                View.VISIBLE else View.GONE
         if (showSrc) {
             holder.srcBadge.contentDescription = card.source.ifEmpty { srcDom }
             val social = isSocialSource(card.source, card.sourceUrl)
