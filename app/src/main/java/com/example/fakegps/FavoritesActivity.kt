@@ -44,7 +44,7 @@ class FavoritesActivity : Activity() {
                 if (ok && !isFinishing && !isDestroyed) renderFavorites()
             }
         }
-        val favorites = MockLocationState.loadFavorites(this)
+        val favorites = MockLocationState.loadFavoritesWithRoutes(this)
         migrateLegacyFavoriteNames(favorites)
         if (favorites.isEmpty()) {
             val empty = TextView(this).apply {

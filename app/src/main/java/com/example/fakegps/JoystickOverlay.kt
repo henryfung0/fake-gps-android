@@ -444,7 +444,7 @@ class JoystickOverlay(
         panel.addView(header)
         attachDrag(header) { }
 
-        val favorites = MockLocationState.loadFavorites(context)
+        val favorites = MockLocationState.loadFavoritesWithRoutes(context)
         if (favorites.isEmpty()) {
             panel.addView(TextView(context).apply {
                 text = loc.getString(R.string.overlay_no_favorites)

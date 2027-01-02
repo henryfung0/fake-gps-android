@@ -232,6 +232,20 @@ object MockLocationState {
             .apply()
     }
 
+    /** Load favorites including saved routes as favorite entries */
+    fun loadFavoritesWithRoutes(context: Context): MutableList<FavoritePlace> {
+        val favorites = loadFavorites(context)
+        val savedRoutes = loadSavedRoutes(context)
+        for (route in savedRoutes) {
+            if (route.points.isNotEmpty()) {
+                val firstPoint = route.points.first()
+                val routeName = if (route.name.isNotEmpty()) route.name else "Route ${route.points.size} pts"
+                favorites.add(FavoritePlace("🛣 $routeName", firstPoint.latitude, firstPoint.longitude))
+            }
+        }
+        return favorites
+    }
+
     fun loadFavShowPostcardImage(context: Context): Boolean {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean(KEY_FAV_SHOW_POSTCARD_IMAGE, true)
