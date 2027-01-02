@@ -257,4 +257,16 @@
 
     <!-- Joystick -->
     <string name="action_create_joystick">Create joystick</string>
+    <string name="settings_category_general">General</string>
+    <string name="settings_category_map">Map</string>
+    <string name="settings_category_map_popup">Map Popup</string>
+    <string name="settings_category_route">Route</string>
+    <string name="settings_category_favorite">Favorite</string>
+    <string name="settings_category_postcard">Postcard</string>
+    <string name="settings_fav_show_postcard_image">Show postcard image</string>
+    <string name="settings_fav_show_category_icon">Show category icon</string>
+    <string name="settings_fav_spot_icon_mode">Spot icon</string>
+    <string name="settings_fav_spot_icon_none">None</string>
+    <string name="settings_fav_spot_icon_left">Left</string>
+    <string name="settings_fav_spot_icon_background">Background</string>
 </resources>

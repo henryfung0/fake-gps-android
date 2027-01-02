@@ -252,4 +252,16 @@
     <string name="postcard_map_none">選択した種類はここにありません</string>
     <string name="postcard_map_off">種類を選んで表示</string>
     <string name="postcard_map_failed">読み込めませんでした</string>
+    <string name="settings_category_general">一般</string>
+    <string name="settings_category_map">マップ</string>
+    <string name="settings_category_map_popup">マップポップアップ</string>
+    <string name="settings_category_route">ルート</string>
+    <string name="settings_category_favorite">お気に入り</string>
+    <string name="settings_category_postcard">ポストカード</string>
+    <string name="settings_fav_show_postcard_image">ポストカード画像を表示</string>
+    <string name="settings_fav_show_category_icon">カテゴリアイコンを表示</string>
+    <string name="settings_fav_spot_icon_mode">スポットアイコン</string>
+    <string name="settings_fav_spot_icon_none">なし</string>
+    <string name="settings_fav_spot_icon_left">左</string>
+    <string name="settings_fav_spot_icon_background">背景</string>
 </resources>
