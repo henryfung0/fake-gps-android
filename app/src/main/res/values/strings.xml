@@ -205,4 +205,13 @@
     <string name="jitter_help_title">What is ±2m drift?</string>
     <string name="jitter_help_message">Adds a small random offset of up to ±2 meters to every mock location update, so apps that expect GPS to slightly move keep working. Turn it off to report the exact selected point.</string>
     <string name="dialog_ok">OK</string>
+    <string name="overlay_title">Joystick</string>
+    <string name="overlay_favorites">Favorites</string>
+    <string name="overlay_stop">Stop</string>
+    <string name="overlay_open_app">Open app</string>
+    <string name="overlay_no_favorites">No favorites yet — star a postcard or save a place first.</string>
+    <string name="overlay_permission_title">🕹 Floating joystick</string>
+    <string name="overlay_permission_message">Allow drawing over other apps to get the floating blue joystick button while mocking — drag to walk in any direction, jump to favorites, or stop without reopening the app. Mocking works without it too.</string>
+    <string name="overlay_permission_open">Allow</string>
+    <string name="overlay_permission_later">Later</string>
 </resources>

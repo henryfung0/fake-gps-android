@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.net.Uri
 import android.os.Looper
 import android.os.Process
 import android.provider.Settings
@@ -380,6 +381,7 @@ class MainActivity : Activity() {
                     MockLocationService.start(
                         this, lat, lng, MockLocationState.loadJitterEnabled(this)
                     )
+                    maybePromptOverlayPermission()
                 }
             }
         }
@@ -750,8 +752,37 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** Floating blue joystick needs "draw over other apps"; mocking works without it. */
+    private fun maybePromptOverlayPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        if (Settings.canDrawOverlays(this)) return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.overlay_permission_title)
+            .setMessage(R.string.overlay_permission_message)
+            .setPositiveButton(R.string.overlay_permission_open) { _, _ ->
+                try {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                } catch (e: Exception) {
+                    AppLog.warn("Overlay permission screen failed", e, tag = TAG)
+                }
+            }
+            .setNegativeButton(R.string.overlay_permission_later, null)
+            .show()
+    }
+
     override fun onResume() {
         super.onResume()
+        // Permission may have just been granted while mocking is running.
+        if (MockLocationState.status.isRunning &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this))
+        ) {
+            MockLocationService.showOverlay(this)
+        }
         if (!::mapWebView.isInitialized) return
         // Finish an update install that was waiting for the user to grant permission.
         pendingInstallApk?.let { pending ->
@@ -1231,6 +1262,7 @@ class MainActivity : Activity() {
         MockLocationService.startRoute(
             this, points, routeSpeedKmh, MockLocationState.loadJitterEnabled(this)
         )
+        maybePromptOverlayPermission()
         Toast.makeText(this, R.string.toast_route_started, Toast.LENGTH_SHORT).show()
     }
 
