@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Fake GPS</string>
+
+    <!-- Tabs -->
+    <string name="tab_map">地圖</string>
+    <string name="tab_postcards">明信片</string>
+    <string name="tab_settings">設定</string>
+
+    <!-- Map screen -->
+    <string name="status_stopped">已停止</string>
+    <string name="status_active">模擬中：%1$s, %2$s</string>
+    <string name="hint_coord">緯度, 經度</string>
+    <string name="hint_search">搜尋地點或經緯度</string>
+    <string name="action_search">搜尋</string>
+    <string name="action_apply">套用</string>
+    <string name="action_save">儲存</string>
+    <string name="action_start">開始模擬</string>
+    <string name="action_stop">停止模擬</string>
+    <string name="action_dev_options">開發者選項</string>
+    <string name="label_jitter">±2m 漂移</string>
+    <string name="label_favorites">收藏（長按移除）</string>
+    <string name="toast_coordinate_ready">座標已就緒 — 請按「開始模擬」</string>
+    <string name="map_hint">點擊地圖或拖曳圖釘以選擇位置</string>
+    <string name="map_offline_title">地圖圖磚無法使用</string>
+    <string name="map_offline_body">您仍可離線模擬任何位置：在下方輸入座標或點擊已儲存的收藏。</string>
+
+
+    <!-- Notification -->
+    <string name="notification_channel_name">模擬位置服務</string>
+    <string name="notification_channel_desc">當 Fake GPS 覆寫裝置位置時顯示</string>
+    <string name="notification_title">Fake GPS 正在運作</string>
+    <string name="notification_text">位置：%1$s, %2$s</string>
+
+    <!-- Errors -->
+    <string name="error_mock_not_enabled">此應用程式尚未啟用模擬位置。請開啟開發者選項 → 選取模擬位置應用程式 → 選擇 Fake GPS。</string>
+    <string name="error_no_provider">無法在此裝置註冊測試位置提供者。</string>
+    <string name="error_invalid_coords">請輸入有效的緯度（-90 到 90）和經度（-180 到 180）。</string>
+    <string name="error_search_not_found">找不到地點。請嘗試其他搜尋或直接輸入座標。</string>
+    <string name="error_search_failed">搜尋失敗（請檢查網路連線）。</string>
+
+    <!-- Dialogs / toasts -->
+    <string name="dialog_save_title">儲存收藏</string>
+    <string name="dialog_save_hint">地點名稱</string>
+    <string name="dialog_delete_title">移除收藏？</string>
+    <string name="dialog_delete_message">要從已儲存地點中移除「%1$s」嗎？</string>
+    <string name="dialog_mock_title">啟用模擬位置</string>
+    <string name="dialog_mock_message">請在開發者選項 → 選取模擬位置應用程式中選擇 Fake GPS，然後再試一次。</string>
+    <string name="dialog_mock_open">開啟設定</string>
+    <string name="action_copy_coord">複製座標</string>
+    <string name="btn_cancel">取消</string>
+    <string name="btn_save">儲存</string>
+    <string name="btn_remove">移除</string>
+    <string name="toast_saved">已儲存「%1$s」</string>
+    <string name="toast_permission_needed">建議授予位置權限以獲得最佳相容性。</string>
+    <string name="toast_dev_options_missing">無法自動開啟開發者選項。請開啟設定 → 系統 → 開發者選項。</string>
+
+    <!-- Updates -->
+    <string name="update_title">有可用更新</string>
+    <string name="update_message">版本 %1$s 已推出（您目前使用 %2$s）。\n\n要立即下載並安裝更新嗎？</string>
+    <string name="update_now">更新</string>
+    <string name="update_later">稍後</string>
+    <string name="update_downloading_title">正在下載更新</string>
+    <string name="update_downloading">正在下載版本 %1$s… %2$d%%</string>
+    <string name="update_download_failed">更新下載失敗。請檢查網路連線後再試。</string>
+    <string name="update_permission_title">允許安裝</string>
+    <string name="update_permission_message">Android 需要您的權限才能安裝更新。請為 Fake GPS 允許「安裝不明應用程式」，然後返回應用程式繼續。</string>
+    <string name="update_permission_open">開啟設定</string>
+    <string name="update_permission_needed">未授予安裝權限。請再次點擊「更新」重試。</string>
+    <string name="update_install_failed">無法啟動安裝程式。</string>
+
+    <!-- Postcards screen -->
+    <string name="hint_postcards_search">搜尋類別 / 來源 / 座標</string>
+    <string name="label_collected">已收集</string>
+    <string name="action_fly">✈ 飛過去</string>
+    <string name="menu_category">類別</string>
+    <string name="menu_source">來源</string>
+    <string name="menu_spot">地點</string>
+    <string name="menu_timezone">🕐 時區</string>
+    <string name="menu_order">排序</string>
+    <string name="menu_columns">欄數</string>
+    <string name="menu_hide">隱藏</string>
+    <string name="action_all">全部</string>
+    <string name="label_hide_collected">隱藏已收集</string>
+    <string name="label_hide_error">隱藏錯誤</string>
+    <string name="label_hide_unknown">隱藏未知座標</string>
+    <string name="order_newest">最新在前</string>
+    <string name="order_oldest">最舊在前</string>
+    <string name="status_loading_postcards">正在從 henrypc.vercel.app 載入明信片…</string>
+    <string name="status_load_failed">載入明信片失敗：%1$s</string>
+    <string name="label_unknown_coord">❓ 未知</string>
+    <string name="label_unknown_coordinate">未知座標</string>
+    <string name="postcards_count">%1$d 明信片 · %2$d 已收集</string>
+    <string name="spot_mushroom">🍄 菇點</string>
+    <string name="spot_flower">🌸 花點</string>
+    <string name="spot_hidden">隱藏</string>
+    <string name="spot_unknown">❓ 未知</string>
+    <string name="action_undo_report">取消回報</string>
+    <string name="cd_select_all">全選</string>
+    <string name="label_added">加入</string>
+    <string name="label_details">詳情</string>
+    <string name="label_not_recorded">未記錄</string>
+    <string name="label_link">連結</string>
+    <string name="label_now">現在</string>
+    <string name="label_there">當地</string>
+    <string name="label_reported">已回報</string>
+    <string name="toast_copied">已複製 ✓</string>
+    <string name="tz_unknown">🕐 時區未知（無座標）</string>
+    <string name="tz_line">🕐 %1$s · %2$s %3$s %4$s</string>
+    <string name="toast_no_coordinate_favorite">沒有座標 — 無法加入收藏</string>
+    <string name="toast_removed_favorite">已從收藏移除</string>
+    <string name="toast_added_favorite">★ 已加入收藏</string>
+    <string name="toast_added_favorites">已加入收藏</string>
+    <string name="action_favorited">★ 已收藏</string>
+    <string name="action_add_favorite">☆ 加入收藏</string>
+    <string name="label_no_coordinate">沒有座標 — 無法加入收藏或飛過去。</string>
+    <string name="action_collected_done">✓ 已收集</string>
+    <string name="action_mark_collected">標記已收集</string>
+    <string name="action_reported">⚠ 已回報</string>
+    <string name="action_report_error">回報錯誤</string>
+    <string name="action_open_source">來源</string>
+    <string name="toast_cannot_open_source">無法開啟來源</string>
+    <string name="dialog_postcard_title">明信片</string>
+    <string name="cd_favorite">收藏</string>
+    <string name="favorite_name">%1$s 明信片 %2$s</string>
+
+    <!-- Sync / sign-in -->
+    <string name="toast_cannot_open_browser">無法開啟瀏覽器進行登入</string>
+    <string name="dialog_sign_out_title">登出？</string>
+    <string name="dialog_sign_out_message">已收集內容和設定會保留在這部手機，但將停止同步。</string>
+    <string name="action_sign_out">登出</string>
+    <string name="toast_signed_in_syncing">已登入，正在同步…</string>
+    <string name="toast_sign_in_expired">登入已過期，請重新登入</string>
+    <string name="toast_synced">已與 henrypc 同步</string>
+    <string name="toast_sync_failed">同步失敗：%1$s</string>
+
+    <!-- Settings screen -->
+    <string name="settings_language">🌐 語言</string>
+    <string name="settings_google">Google 帳戶</string>
+    <string name="action_sign_in_google">使用 Google 登入</string>
+    <string name="settings_hint">登入同步已收集明信片和設定</string>
+    <string name="status_signed_in">已登入</string>
+    <string name="status_not_signed_in">未登入 — 已收集只存在這部手機</string>
+    <string name="action_fly_here">飛到這裡</string>
+    <string name="action_route">路線</string>
+    <string name="action_center_map">◎</string>
+    <string name="action_favorites_star">★</string>
+    <string name="action_history">🕘</string>
+    <string name="action_back">返回</string>
+    <string name="map_hint_route">點擊地圖加入路線點 (1, 2, 3…)</string>
+    <string name="action_generate_route_car">🚗 產生路線</string>
+    <string name="action_generate_route_walk">🚶 產生路線</string>
+    <string name="route_speed_btn">速度：%1$d km/h</string>
+    <string name="action_save_route">★ 儲存路線</string>
+    <string name="dialog_route_speed_title">路線速度</string>
+    <string name="route_speed_option">%1$d km/h</string>
+    <string name="dialog_save_route_title">儲存路線</string>
+    <string name="dialog_save_route_hint">路線名稱</string>
+    <string name="toast_route_need_points">請在地圖上加入至少 2 個路線點</string>
+    <string name="toast_route_failed">無法計算路線（請檢查網路連線）</string>
+    <string name="toast_route_ready">路線已就緒：%1$s km · %2$d 分鐘</string>
+    <string name="toast_route_saved">已儲存路線「%1$s」</string>
+    <string name="dialog_route_title">路線模擬</string>
+    <string name="hint_route_from">起點 (緯度, 經度)</string>
+    <string name="hint_route_to">終點 (緯度, 經度)</string>
+    <string name="btn_start">開始</string>
+    <string name="toast_route_started">路線已開始</string>
+    <string name="history_title">歷史紀錄</string>
+    <string name="history_saved_routes">已儲存路線</string>
+    <string name="history_recent_routes">最近路線</string>
+    <string name="history_recent_coords">最近座標</string>
+    <string name="history_empty">尚無歷史紀錄</string>
+    <string name="history_route_summary">%1$s · %2$d 點 · %3$d km/h</string>
+    <string name="profile_shortest">最短</string>
+    <string name="profile_car">開車</string>
+    <string name="toast_route_removed">已移除路線</string>
+    <string name="toast_coord_removed">已移除座標</string>
+    <string name="action_favorite">收藏</string>
+    <string name="action_copy">複製</string>
+    <string name="action_favorites">收藏</string>
+    <string name="toast_favorite_removed">已移除收藏</string>
+    <string name="no_favorites">尚未有收藏</string>
+    <string name="action_close">✕</string>
+    <string name="label_loading_place">正在取得地點…</string>
+    <string name="label_selected_location">已選取地點</string>
+    <string name="label_distance">距離: %1$s</string>
+    <string name="settings_map_style">🗺️ 地圖樣式</string>
+    <string name="map_style_osm">標準</string>
+    <string name="map_style_light">淺色</string>
+    <string name="map_style_dark">深色</string>
+    <string name="map_style_topo">地形</string>
+    <string name="map_style_satellite">衛星</string>
+    <string name="settings_popup_size">🗺️ 彈出框大小</string>
+    <string name="popup_size_small">小</string>
+    <string name="popup_size_medium">中</string>
+    <string name="popup_size_large">大</string>
+</resources>

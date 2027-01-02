@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Fake GPS</string>
+
+    <!-- Tabs -->
+    <string name="tab_map">Map</string>
+    <string name="tab_postcards">Postcards</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Map screen -->
     <string name="status_stopped">Stopped</string>
     <string name="status_active">Mocking: %1$s, %2$s</string>
-    <string name="hint_search">Search place (e.g. Tokyo Tower)</string>
-    <string name="hint_lat">Latitude</string>
-    <string name="hint_lng">Longitude</string>
+    <string name="hint_coord">Latitude, Longitude</string>
+    <string name="hint_search">Search place or lat, lng</string>
     <string name="action_search">Go</string>
     <string name="action_apply">Apply</string>
     <string name="action_save">Save</string>
@@ -14,25 +20,42 @@
     <string name="action_dev_options">Dev Options</string>
     <string name="label_jitter">±2m drift</string>
     <string name="label_favorites">Favorites (long-press to remove)</string>
+    <string name="toast_coordinate_ready">Coordinate ready — press Start mocking</string>
+    <string name="map_hint">Tap map or drag pin to pick location</string>
+    <string name="map_offline_title">Map tiles unavailable</string>
+    <string name="map_offline_body">You can still mock any location offline by typing coordinates below or tapping a saved favorite.</string>
+
+
+    <!-- Notification -->
     <string name="notification_channel_name">Mock Location Service</string>
     <string name="notification_channel_desc">Shows while Fake GPS is overriding device location</string>
     <string name="notification_title">Fake GPS is active</string>
     <string name="notification_text">Position: %1$s, %2$s</string>
+
+    <!-- Errors -->
     <string name="error_mock_not_enabled">Mock location is not enabled for this app. Open Developer Options → Select mock location app → choose Fake GPS.</string>
     <string name="error_no_provider">Could not register a test location provider on this device.</string>
     <string name="error_invalid_coords">Enter valid latitude (-90 to 90) and longitude (-180 to 180).</string>
     <string name="error_search_not_found">Location not found. Try a different search or enter coordinates.</string>
     <string name="error_search_failed">Search failed (check internet connection).</string>
+
+    <!-- Dialogs / toasts -->
     <string name="dialog_save_title">Save Favorite</string>
     <string name="dialog_save_hint">Place name</string>
     <string name="dialog_delete_title">Remove Favorite?</string>
     <string name="dialog_delete_message">Remove \"%1$s\" from your saved places?</string>
+    <string name="dialog_mock_title">Enable mock location</string>
+    <string name="dialog_mock_message">Choose Fake GPS in Developer Options → Select mock location app, then try again.</string>
+    <string name="dialog_mock_open">Open settings</string>
+    <string name="action_copy_coord">Copy coordinate</string>
     <string name="btn_cancel">Cancel</string>
     <string name="btn_save">Save</string>
     <string name="btn_remove">Remove</string>
     <string name="toast_saved">Saved \"%1$s\"</string>
     <string name="toast_permission_needed">Location permission is recommended for best compatibility.</string>
     <string name="toast_dev_options_missing">Could not open Developer Options automatically. Open Settings → System → Developer Options.</string>
+
+    <!-- Updates -->
     <string name="update_title">Update available</string>
     <string name="update_message">Version %1$s is available (you have %2$s).\n\nDownload and install the update now?</string>
     <string name="update_now">Update</string>
@@ -45,4 +68,130 @@
     <string name="update_permission_open">Open settings</string>
     <string name="update_permission_needed">Install permission was not granted. Tap Update again to retry.</string>
     <string name="update_install_failed">Could not start the installer.</string>
+
+    <!-- Postcards screen -->
+    <string name="hint_postcards_search">Search category / source / coordinate</string>
+    <string name="label_collected">Collected</string>
+    <string name="action_fly">✈ Fly there</string>
+    <string name="menu_category">Category</string>
+    <string name="menu_source">Source</string>
+    <string name="menu_spot">Spot</string>
+    <string name="menu_timezone">🕐 Timezone</string>
+    <string name="menu_order">Order</string>
+    <string name="menu_columns">Columns</string>
+    <string name="menu_hide">Hide</string>
+    <string name="action_all">All</string>
+    <string name="label_hide_collected">Hide collected</string>
+    <string name="label_hide_error">Hide error</string>
+    <string name="label_hide_unknown">Hide unknown coordinate</string>
+    <string name="order_newest">Newest first</string>
+    <string name="order_oldest">Oldest first</string>
+    <string name="status_loading_postcards">Loading postcards from henrypc.vercel.app…</string>
+    <string name="status_load_failed">Failed to load postcards: %1$s</string>
+    <string name="label_unknown_coord">❓ unknown</string>
+    <string name="label_unknown_coordinate">Unknown coordinate</string>
+    <string name="postcards_count">%1$d Postcards · %2$d Collected</string>
+    <string name="spot_mushroom">🍄 Mushroom</string>
+    <string name="spot_flower">🌸 Flower</string>
+    <string name="spot_hidden">Hidden</string>
+    <string name="spot_unknown">❓ Unknown</string>
+    <string name="action_undo_report">Undo report</string>
+    <string name="cd_select_all">Select all</string>
+    <string name="label_added">Added</string>
+    <string name="label_details">Details</string>
+    <string name="label_not_recorded">not recorded</string>
+    <string name="label_link">link</string>
+    <string name="label_now">now</string>
+    <string name="label_there">there</string>
+    <string name="label_reported">Reported</string>
+    <string name="toast_copied">Copied ✓</string>
+    <string name="tz_unknown">🕐 Timezone unknown (no coordinate)</string>
+    <string name="tz_line">🕐 %1$s · %2$s %3$s %4$s</string>
+    <string name="toast_no_coordinate_favorite">No coordinate — cannot favorite</string>
+    <string name="toast_removed_favorite">Removed from favorites</string>
+    <string name="toast_added_favorite">★ Added to favorites</string>
+    <string name="toast_added_favorites">Added to favorites</string>
+    <string name="action_favorited">★ Favorited</string>
+    <string name="action_add_favorite">☆ Add to favorite</string>
+    <string name="action_favorite">Favorite</string>
+    <string name="action_copy">Copy</string>
+    <string name="label_no_coordinate">No coordinate — cannot favorite or fly there.</string>
+    <string name="action_favorites">Favorites</string>
+    <string name="toast_favorite_removed">Favorite removed</string>
+    <string name="no_favorites">No favorites saved yet</string>
+    <string name="action_fly_here">Fly here</string>
+    <string name="action_route">Route</string>
+    <string name="action_center_map">◎</string>
+    <string name="action_favorites_star">★</string>
+    <string name="action_history">🕘</string>
+    <string name="action_back">Back</string>
+    <string name="map_hint_route">Tap map to add route points (1, 2, 3…)</string>
+    <string name="action_generate_route_car">🚗 Generate route</string>
+    <string name="action_generate_route_walk">🚶 Generate route</string>
+    <string name="route_speed_btn">Speed: %1$d km/h</string>
+    <string name="action_save_route">★ Save route</string>
+    <string name="dialog_route_speed_title">Route speed</string>
+    <string name="route_speed_option">%1$d km/h</string>
+    <string name="dialog_save_route_title">Save route</string>
+    <string name="dialog_save_route_hint">Route name</string>
+    <string name="toast_route_need_points">Add at least 2 route points on the map</string>
+    <string name="toast_route_failed">Could not calculate route (check internet connection)</string>
+    <string name="toast_route_ready">Route ready: %1$s km · %2$d min</string>
+    <string name="toast_route_saved">Saved route \"%1$s\"</string>
+    <string name="dialog_route_title">Route to fake</string>
+    <string name="hint_route_from">From (lat, lng)</string>
+    <string name="hint_route_to">To (lat, lng)</string>
+    <string name="btn_start">Start</string>
+    <string name="toast_route_started">Route started</string>
+    <string name="history_title">History</string>
+    <string name="history_saved_routes">Saved routes</string>
+    <string name="history_recent_routes">Recent routes</string>
+    <string name="history_recent_coords">Recent coordinates</string>
+    <string name="history_empty">No history yet</string>
+    <string name="history_route_summary">%1$s · %2$d pts · %3$d km/h</string>
+    <string name="profile_shortest">Shortest</string>
+    <string name="profile_car">Car</string>
+    <string name="toast_route_removed">Route removed</string>
+    <string name="toast_coord_removed">Coordinate removed</string>
+    <string name="action_collected_done">✓ Collected</string>
+    <string name="action_mark_collected">Mark collected</string>
+    <string name="action_reported">⚠ Reported</string>
+    <string name="action_report_error">Report error</string>
+    <string name="action_open_source">Source</string>
+    <string name="toast_cannot_open_source">Cannot open source</string>
+    <string name="dialog_postcard_title">Postcard</string>
+    <string name="cd_favorite">Favorite</string>
+    <string name="favorite_name">%1$s postcard %2$s</string>
+
+    <!-- Sync / sign-in -->
+    <string name="toast_cannot_open_browser">Cannot open browser for sign-in</string>
+    <string name="dialog_sign_out_title">Sign out?</string>
+    <string name="dialog_sign_out_message">Collected/settings stay on this phone, but stop syncing.</string>
+    <string name="action_sign_out">Sign out</string>
+    <string name="toast_signed_in_syncing">Signed in, syncing…</string>
+    <string name="toast_sign_in_expired">Sign-in expired, please sign in again</string>
+    <string name="toast_synced">Synced with henrypc</string>
+    <string name="toast_sync_failed">Sync failed: %1$s</string>
+
+    <!-- Settings screen -->
+    <string name="settings_language">🌐 Language</string>
+    <string name="settings_google">Google account</string>
+    <string name="action_sign_in_google">Sign in with Google</string>
+    <string name="settings_hint">Sign in to sync Collected postcard + settings</string>
+    <string name="status_signed_in">Signed in</string>
+    <string name="status_not_signed_in">Not signed in — Collected stays on this phone</string>
+    <string name="action_close">✕</string>
+    <string name="label_loading_place">Locating…</string>
+    <string name="label_selected_location">Selected location</string>
+    <string name="label_distance">Distance: %1$s</string>
+    <string name="settings_map_style">🗺️ Map style</string>
+    <string name="map_style_osm">Standard</string>
+    <string name="map_style_light">Light</string>
+    <string name="map_style_dark">Dark</string>
+    <string name="map_style_topo">Topo</string>
+    <string name="map_style_satellite">Satellite</string>
+    <string name="settings_popup_size">🗺️ Popup size</string>
+    <string name="popup_size_small">Small</string>
+    <string name="popup_size_medium">Medium</string>
+    <string name="popup_size_large">Large</string>
 </resources>

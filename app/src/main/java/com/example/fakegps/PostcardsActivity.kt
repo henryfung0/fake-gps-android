@@ -2,39 +2,54 @@ package com.example.fakegps
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
-import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.GridView
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
@@ -54,17 +69,85 @@ data class Postcard(
     val addedAt: String
 )
 
+object PostcardsStore {
+    @Volatile var cards: List<Postcard>? = null
+    @Volatile var topics: List<String> = emptyList()
+    @Volatile var sources: List<String> = emptyList()
+    @Volatile var offsets: List<String> = emptyList()
+    val bitmapCache = ConcurrentHashMap<String, Bitmap>()
+    val faviconCache = ConcurrentHashMap<String, Bitmap>()
+    val tileCache = ConcurrentHashMap<String, Bitmap>()
+}
+
 class PostcardsActivity : Activity() {
 
     companion object {
+        private const val TAG = "PostcardsActivity"
         private const val BASE = "https://henrypc.vercel.app"
-        private const val PAGE_SIZE = 200
+        private const val PAGE_SIZE = 60
+
+        // Spot card colors: same palette as the website's dark theme.
+        private val SPOT_BG = mapOf(
+            "mushroom" to 0xFF3A2721.toInt(),
+            "flower" to 0xFF382431.toInt(),
+            "hidden" to 0xFF2C2942.toInt(),
+            "unknown" to 0xFF26313A.toInt()
+        )
+
+        private val TOPIC_DRAWABLE = mapOf(
+            "one-piece" to R.drawable.ic_topic_one_piece,
+            "pokemon" to R.drawable.ic_topic_pokemon,
+            "minions" to R.drawable.ic_topic_minions,
+            "sanrio" to R.drawable.ic_topic_sanrio,
+            "anime" to R.drawable.ic_topic_anime,
+            "disney" to R.drawable.ic_topic_disney,
+            "snoopy" to R.drawable.ic_topic_snoopy,
+            "ghibli" to R.drawable.ic_topic_ghibli,
+            "dragon-ball" to R.drawable.ic_topic_dragon_ball,
+            "gundam" to R.drawable.ic_topic_gundam,
+            "mario" to R.drawable.ic_topic_mario
+        )
+
+        private val TOPIC_EMOJI = mapOf(
+            "cat" to "🐱",
+            "animals" to "🦁",
+            "cartoon" to "📺",
+            "mural" to "🎨",
+            "dog" to "🐶",
+            "bird" to "🐦",
+            "frog" to "🐸",
+            "rabbit" to "🐰",
+            "unknown" to "❓"
+        )
+
+        private val TOPIC_NAMES: Map<String, Triple<String, String, String>> = mapOf(
+            "all" to Triple("All", "全部", "すべて"),
+            "cat" to Triple("Cat", "貓", "猫"),
+            "pokemon" to Triple("Pokémon", "寶可夢", "ポケモン"),
+            "minions" to Triple("Minions", "小黃人", "ミニオン"),
+            "sanrio" to Triple("Sanrio", "三麗鷗", "サンリオ"),
+            "disney" to Triple("Disney", "迪士尼", "ディズニー"),
+            "snoopy" to Triple("Snoopy", "史努比", "スヌーピー"),
+            "ghibli" to Triple("Ghibli", "吉卜力", "ジブリ"),
+            "anime" to Triple("Anime", "動漫", "アニメ"),
+            "one-piece" to Triple("One Piece", "海賊王", "ワンピース"),
+            "dragon-ball" to Triple("Dragon Ball", "七龍珠", "ドラゴンボール"),
+            "gundam" to Triple("Gundam", "高達", "ガンダム"),
+            "animals" to Triple("Animals", "動物", "動物"),
+            "mario" to Triple("Mario", "瑪利歐", "マリオ"),
+            "cartoon" to Triple("Cartoon", "卡通", "カートゥーン"),
+            "mural" to Triple("Mural", "壁畫", "壁画"),
+            "dog" to Triple("Dog", "狗", "犬"),
+            "bird" to Triple("Bird", "鳥", "鳥"),
+            "frog" to Triple("Frog", "青蛙", "カエル"),
+            "rabbit" to Triple("Rabbit", "兔", "ウサギ"),
+            "unknown" to Triple("Unknown", "未知", "不明")
+        )
     }
 
     private lateinit var statusText: TextView
     private lateinit var searchInput: EditText
-    private lateinit var grid: GridView
-    private lateinit var loadMoreBtn: Button
+    private lateinit var grid: RecyclerView
     private lateinit var menuBtn: Button
     private lateinit var menuPanel: ScrollView
     private lateinit var menuContent: LinearLayout
@@ -80,7 +163,8 @@ class PostcardsActivity : Activity() {
     private var userLabel: String = ""
     private val collected = mutableSetOf<String>()
     private val wrong = mutableSetOf<String>()
-    private var lang = "en"
+    private var lang = Loc.DEFAULT
+    private var uiLang: String = Loc.DEFAULT
     private var sortOrder = "newest"
     private var cols = 2
     private var hideCollected = false
@@ -96,26 +180,48 @@ class PostcardsActivity : Activity() {
     private val syncHandler = Handler(Looper.getMainLooper())
     private val pushRunnable = Runnable { pushState() }
 
+    private val expandedDetails = mutableSetOf<String>()
+
     private var allCards: List<Postcard> = emptyList()
     private var filtered: List<Postcard> = emptyList()
     private var shown = PAGE_SIZE
     private val imageExecutor = Executors.newFixedThreadPool(4)
-    private val bitmapCache = ConcurrentHashMap<String, Bitmap>()
+    private val bitmapCache = PostcardsStore.bitmapCache
+    private val faviconCache = PostcardsStore.faviconCache
+    private val tileCache = PostcardsStore.tileCache
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(Loc.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        uiLang = Loc.currentLang(this)
         prefs = getSharedPreferences("henrypc_sync", Context.MODE_PRIVATE)
         loadLocalState()
         buildUi()
         val fromLogin = handleAuthIntent(intent)
-        loadCards()
+        val cached = PostcardsStore.cards
+        if (cached != null) {
+            allCards = cached
+            topics = PostcardsStore.topics
+            sources = PostcardsStore.sources
+            offsets = PostcardsStore.offsets
+            filtersReady = true
+            updateSettingsUi()
+            applyFilters()
+        } else {
+            loadCards()
+        }
         if (!fromLogin && authToken != null) fetchStateAndMerge()
     }
 
     override fun onResume() {
         super.onResume()
-        // Language / Google / settings may have changed in the Settings tab
-        val before = lang
+        if (Loc.currentLang(this) != uiLang) {
+            recreate()
+            return
+        }
         authToken = prefs.getString("token", null)
         userLabel = prefs.getString("user", "") ?: ""
         try {
@@ -125,13 +231,13 @@ class PostcardsActivity : Activity() {
             collected.addAll(jsonArrayToSet(JSONArray(prefs.getString("collected", "[]"))))
             wrong.clear()
             wrong.addAll(jsonArrayToSet(JSONArray(prefs.getString("wrong", "[]"))))
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("Failed to reload local postcards state", e, tag = TAG)
         }
         if (::mapTabBtn.isInitialized) {
             updateSettingsUi()
             if (allCards.isNotEmpty()) applyFilters()
         }
-        if (before != lang) renderGrid()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -147,44 +253,91 @@ class PostcardsActivity : Activity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
-    private fun t(key: String): String {
-        val zh = mapOf(
-            "map" to "地圖", "postcards" to "明信片", "settings" to "設定",
-            "search" to "搜尋類別 / 來源 / 座標", "collected" to "已收集",
-            "fly" to "✈ 飛過去", "category" to "類別", "source" to "來源",
-            "spot" to "地點", "location" to "🕐 時區", "order" to "排序",
-            "columns" to "欄數", "hide" to "隱藏", "all" to "全部",
-            "hideCollected" to "隱藏已收集", "hideError" to "隱藏錯誤",
-            "hideUnknown" to "隱藏未知座標", "newest" to "最新在前",
-            "oldest" to "最舊在前", "loadMore" to "載入更多",
-            "loading" to "正在從 henrypc.vercel.app 載入明信片…",
-            "unknownCoord" to "❓ 未知"
-        )
-        val ja = mapOf(
-            "map" to "マップ", "postcards" to "ポストカード", "settings" to "設定",
-            "search" to "カテゴリ / ソース / 座標を検索", "collected" to "収集済み",
-            "fly" to "✈ 飛ぶ", "category" to "カテゴリ", "source" to "ソース",
-            "spot" to "スポット", "location" to "🕐 タイムゾーン", "order" to "並び順",
-            "columns" to "列数", "hide" to "隠す", "all" to "すべて",
-            "hideCollected" to "収集済みを隠す", "hideError" to "エラーを隠す",
-            "hideUnknown" to "座標不明を隠す", "newest" to "新しい順",
-            "oldest" to "古い順", "loadMore" to "もっと読み込む",
-            "loading" to "henrypc.vercel.app から読み込み中…",
-            "unknownCoord" to "❓ 不明"
-        )
-        val en = mapOf(
-            "map" to "Map", "postcards" to "Postcards", "settings" to "Settings",
-            "search" to "Search category / source / coordinate", "collected" to "Collected",
-            "fly" to "✈ Fly there", "category" to "Category", "source" to "Source",
-            "spot" to "Spot", "location" to "🕐 Timezone", "order" to "Order",
-            "columns" to "Columns", "hide" to "Hide", "all" to "All",
-            "hideCollected" to "Hide collected", "hideError" to "Hide error",
-            "hideUnknown" to "Hide unknown coordinate", "newest" to "Newest first",
-            "oldest" to "Oldest first", "loadMore" to "Load more",
-            "loading" to "Loading postcards from henrypc.vercel.app…",
-            "unknownCoord" to "❓ unknown"
-        )
-        return (when (lang) { "zh" -> zh; "ja" -> ja; else -> en })[key] ?: en[key] ?: key
+    private fun spotOf(card: Postcard): String =
+        if (card.spot in SPOT_BG) card.spot else "unknown"
+
+    private fun topicLabel(topic: String): String {
+        val t = TOPIC_NAMES[topic] ?: return topic
+        return when (uiLang) {
+            "zh" -> t.second
+            "ja" -> t.third
+            else -> t.first
+        }
+    }
+
+    private fun topicLabelOf(card: Postcard): String = topicLabel(card.topic)
+
+    private fun formatAdded(iso: String): String {
+        if (iso.isBlank()) return ""
+        val m = Regex("^\\d{4}-\\d{2}-\\d{2}").find(iso.trim())
+        return if (m != null) m.value.substring(2) else iso
+    }
+
+    private fun localTimeForOffset(offset: String): String {
+        return try {
+            val tz = TimeZone.getTimeZone("GMT" + offset.removePrefix("UTC"))
+            val locale = when (uiLang) {
+                "zh" -> Locale.TRADITIONAL_CHINESE
+                "ja" -> Locale.JAPANESE
+                else -> Locale.ENGLISH
+            }
+            val fmt = SimpleDateFormat("EEE HH:mm", locale)
+            fmt.timeZone = tz
+            fmt.format(Date())
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun isSocialSource(source: String, sourceUrl: String): Boolean {
+        val x = (source + " " + sourceUrl).lowercase(Locale.US)
+        return x.contains("instagram") || x.contains("facebook") || x.contains("threads")
+    }
+
+    private fun sourceDomain(source: String): String {
+        val x = source.lowercase(Locale.US)
+        return when {
+            x.contains("threads") -> "threads.net"
+            x.contains("facebook") -> "facebook.com"
+            x.contains("instagram") -> "instagram.com"
+            x.contains("pikoohiong") -> "pikoohiong.com"
+            x.contains("pikminposts") -> "pikminposts.com"
+            x.contains("pickmin") -> "pickmin-postcards.vercel.app"
+            x.contains("talllkai") -> "pikmin.talllkai.com"
+            x.contains("shanpik") -> "shanpik.com"
+            x.contains("liuxvuse") -> "liuxvuse.github.io"
+            x.contains("bobogame") -> "bobogameguides.com"
+            x == "x" || x.contains("twitter") -> "x.com"
+            x.contains("reddit") -> "reddit.com"
+            else -> ""
+        }
+    }
+
+    private fun sourceIcon(source: String): String {
+        val x = source.lowercase(Locale.US)
+        return when {
+            x.contains("threads") -> "🧵"
+            x.contains("facebook") -> "📘"
+            x.contains("instagram") -> "📸"
+            x.contains("pikoohiong") -> "🍄"
+            x.contains("pikminposts") -> "📮"
+            x.contains("pickmin") -> "🎴"
+            x.contains("talllkai") -> "🗺️"
+            x.contains("shanpik") -> "🌼"
+            x.contains("liuxvuse") -> "📍"
+            x.contains("bobogame") -> "🎮"
+            x == "x" || x.contains("twitter") -> "𝕏"
+            x.contains("reddit") -> "🤖"
+            else -> "🌐"
+        }
+    }
+
+    private fun spotLabel(spot: String): String = when (spot) {
+        "mushroom" -> getString(R.string.spot_mushroom)
+        "flower" -> getString(R.string.spot_flower)
+        "hidden" -> getString(R.string.spot_hidden)
+        "unknown" -> getString(R.string.spot_unknown)
+        else -> spot
     }
 
     /** UTC offset label from longitude (approx., like a solar timezone).
@@ -207,7 +360,7 @@ class PostcardsActivity : Activity() {
     private fun toggleFavorite(card: Postcard) {
         val lat = card.latitude; val lng = card.longitude
         if (lat == null || lng == null || !MockLocationState.isValidCoordinate(lat, lng)) {
-            Toast.makeText(this, "No coordinate — cannot favorite", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.toast_no_coordinate_favorite, Toast.LENGTH_SHORT).show()
             return
         }
         val favs = MockLocationState.loadFavorites(this)
@@ -217,18 +370,33 @@ class PostcardsActivity : Activity() {
         }
         if (existing != null) {
             favs.remove(existing)
-            Toast.makeText(this, "Removed from favorites", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.toast_removed_favorite, Toast.LENGTH_SHORT).show()
         } else {
-            favs.add(FavoritePlace("${card.topic} postcard ${card.coord ?: ""}".trim(), lat, lng))
-            Toast.makeText(this, "★ Added to favorites", Toast.LENGTH_SHORT).show()
+            favs.add(
+                FavoritePlace(
+                    getString(R.string.favorite_name, topicLabel(card.topic), card.coord ?: "").trim(),
+                    lat, lng
+                )
+            )
+            Toast.makeText(this, R.string.toast_added_favorite, Toast.LENGTH_SHORT).show()
         }
         MockLocationState.saveFavorites(this, favs)
         renderGrid()
     }
 
-    private fun toggleCollected(card: Postcard) {
-        if (card.id in collected) collected.remove(card.id) else collected.add(card.id)
-        persistLocal(); schedulePush(); applyFilters()
+    private fun copyCoord(coord: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("coord", coord))
+        Toast.makeText(this, R.string.toast_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun openSourceUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) {
+            AppLog.warn("Cannot open postcard source", e, tag = TAG)
+            Toast.makeText(this, R.string.toast_cannot_open_source, Toast.LENGTH_SHORT).show()
+        }
     }
 
     // Match the Map page theme (colors.xml / bg_* drawables)
@@ -237,6 +405,147 @@ class PostcardsActivity : Activity() {
         setTextColor(if (primary) Color.WHITE else getColor(R.color.text_primary))
         isAllCaps = false
         minHeight = 0
+    }
+
+    private fun cardBackground(spot: String, wrong: Boolean): GradientDrawable =
+        GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(SPOT_BG[spot] ?: SPOT_BG["unknown"]!!)
+            setStroke(
+                dp(1),
+                if (wrong) getColor(R.color.accent_red) else getColor(R.color.border_subtle)
+            )
+        }
+
+    private fun badgeBackground(cat: Boolean): GradientDrawable = GradientDrawable().apply {
+        val r = dp(12).toFloat()
+        cornerRadii = if (cat) {
+            floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+        } else {
+            floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
+        }
+        setColor(
+            if (cat) Color.argb(230, 221, 200, 255)
+            else Color.argb(230, 173, 216, 255)
+        )
+    }
+
+    private fun tileBitmap(spot: String): Bitmap {
+        return tileCache.getOrPut(spot) {
+            val res = when (spot) {
+                "mushroom" -> R.drawable.ic_tile_mushroom
+                "flower" -> R.drawable.ic_tile_flower
+                "hidden" -> R.drawable.ic_tile_hidden
+                else -> R.drawable.ic_tile_unknown
+            }
+            val src = BitmapFactory.decodeResource(resources, res)
+            val size = dp(72)
+            Bitmap.createScaledBitmap(src, size, size, true)
+        }
+    }
+
+    private fun spotContentBackground(spot: String): LayerDrawable {
+        val color = ColorDrawable(SPOT_BG[spot] ?: SPOT_BG["unknown"]!!)
+        val pattern = BitmapDrawable(resources, tileBitmap(spot)).apply {
+            tileModeX = Shader.TileMode.REPEAT
+            tileModeY = Shader.TileMode.REPEAT
+            alpha = 42
+        }
+        return LayerDrawable(arrayOf(color, pattern))
+    }
+
+    private fun topicIconView(topic: String, sizeDp: Int): View {
+        val res = TOPIC_DRAWABLE[topic]
+        if (res != null) {
+            return ImageView(this).apply {
+                setImageResource(res)
+                layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            }
+        }
+        return TextView(this).apply {
+            text = TOPIC_EMOJI[topic] ?: "❓"
+            textSize = (sizeDp - 1).toFloat()
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+    }
+
+    private fun loadFavicon(domain: String, icon: ImageView, fallback: TextView) {
+        val cached = faviconCache[domain]
+        if (cached != null) {
+            icon.setImageBitmap(cached)
+            icon.visibility = View.VISIBLE
+            fallback.visibility = View.GONE
+            return
+        }
+        fallback.visibility = View.VISIBLE
+        icon.visibility = View.GONE
+        icon.tag = domain
+        imageExecutor.execute {
+            val bmp = try {
+                val url = URL(
+                    "https://www.google.com/s2/favicons?domain=" +
+                        URLEncoder.encode(domain, "UTF-8") + "&sz=64"
+                )
+                val conn = url.openConnection() as HttpURLConnection
+                conn.connectTimeout = 10000
+                conn.readTimeout = 10000
+                conn.setRequestProperty("User-Agent", "FakeGPSAndroid/1.0")
+                try {
+                    if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                        BitmapFactory.decodeStream(conn.inputStream)
+                    } else {
+                        null
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (bmp != null) {
+                faviconCache[domain] = bmp
+                runOnUiThread {
+                    if (icon.tag == domain) {
+                        icon.setImageBitmap(bmp)
+                        icon.visibility = View.VISIBLE
+                        fallback.visibility = View.GONE
+                    }
+                }
+            }
+        }
+    }
+
+    private fun sourceIconView(src: String): View {
+        val social = isSocialSource(src, "")
+        val dom = sourceDomain(src)
+        if (social && dom.isNotEmpty()) {
+            val box = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(14), dp(14))
+            }
+            val icon = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER)
+            }
+            val emoji = TextView(this).apply {
+                text = sourceIcon(src)
+                textSize = 11f
+                includeFontPadding = false
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            }
+            box.addView(icon); box.addView(emoji)
+            loadFavicon(dom, icon, emoji)
+            return box
+        }
+        return ImageView(this).apply {
+            setImageResource(R.drawable.ic_source_globe)
+            layoutParams = LinearLayout.LayoutParams(dp(14), dp(14))
+        }
     }
 
     private fun buildUi() {
@@ -251,7 +560,7 @@ class PostcardsActivity : Activity() {
         mapTabBtn = Button(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
             styleButton(this)
-            setOnClickListener { finish() }
+            setOnClickListener { TabSwitch.to(this@PostcardsActivity, MainActivity::class.java) }
         }
         postcardsTabBtn = Button(this).apply {
             isEnabled = false
@@ -262,7 +571,7 @@ class PostcardsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) }
             styleButton(this)
             setOnClickListener {
-                startActivity(Intent(this@PostcardsActivity, SettingsActivity::class.java))
+                TabSwitch.to(this@PostcardsActivity, SettingsActivity::class.java)
             }
         }
         tabs.addView(mapTabBtn); tabs.addView(postcardsTabBtn); tabs.addView(settingsTabBtn)
@@ -321,28 +630,43 @@ class PostcardsActivity : Activity() {
         }
         root.addView(statusText)
 
-        grid = GridView(this).apply {
-            numColumns = cols
-            horizontalSpacing = dp(8)
-            verticalSpacing = dp(8)
+        grid = RecyclerView(this).apply {
+            layoutManager = GridLayoutManager(this@PostcardsActivity, cols)
+            itemAnimator = null
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
             )
+            addItemDecoration(object : RecyclerView.ItemDecoration() {
+                override fun getItemOffsets(
+                    outRect: Rect,
+                    view: View,
+                    parent: RecyclerView,
+                    state: RecyclerView.State
+                ) {
+                    val pos = parent.getChildAdapterPosition(view)
+                    if (pos < 0) return
+                    val span = (parent.layoutManager as? GridLayoutManager)?.spanCount ?: cols
+                    val col = pos % span
+                    outRect.left = if (col == 0) 0 else dp(4)
+                    outRect.right = if (col == span - 1) 0 else dp(4)
+                    outRect.top = if (pos < span) 0 else dp(4)
+                    outRect.bottom = dp(4)
+                }
+            })
         }
         root.addView(grid)
-
-        loadMoreBtn = Button(this).apply {
-            visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
-            ).apply { topMargin = dp(8) }
-            styleButton(this)
-            setOnClickListener {
-                shown += PAGE_SIZE
-                renderGrid()
+        grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (dy <= 0) return
+                val lm = recyclerView.layoutManager as? GridLayoutManager ?: return
+                val total = lm.itemCount
+                val last = lm.findLastVisibleItemPosition()
+                if (total > 0 && last >= total - 16 && filtered.size > shown) {
+                    shown += PAGE_SIZE
+                    renderGrid()
+                }
             }
-        }
-        root.addView(loadMoreBtn)
+        })
         setContentView(root)
 
         searchInput.addTextChangedListener(object : TextWatcher {
@@ -350,34 +674,41 @@ class PostcardsActivity : Activity() {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
-        grid.setOnItemClickListener { _, _, position, _ ->
-            val card = filtered.getOrNull(position) ?: return@setOnItemClickListener
-            showCardDialog(card)
-        }
         updateSettingsUi()
     }
 
-    private fun menuSectionTitle(title: String, onAll: (() -> Unit)?) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+    private fun chipBackground(on: Boolean, head: Boolean): GradientDrawable =
+        GradientDrawable().apply {
+            cornerRadius = dp(18).toFloat()
+            if (head) {
+                if (on) {
+                    setColor(Color.parseColor("#1565C0"))
+                    setStroke(dp(2), Color.parseColor("#0D47A1"))
+                } else {
+                    setColor(Color.parseColor("#1E3A5F"))
+                    setStroke(dp(1), Color.parseColor("#90CAF9"))
+                }
+            } else {
+                if (on) {
+                    setColor(getColor(R.color.accent_green))
+                    setStroke(dp(1), getColor(R.color.accent_green))
+                } else {
+                    setColor(getColor(R.color.bg_card))
+                    setStroke(dp(1), getColor(R.color.border_subtle))
+                }
+            }
+        }
+
+    private fun menuSectionTitle(title: String) {
+        menuContent.addView(TextView(this).apply {
+            text = title
+            textSize = 15f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(14) }
-        }
-        row.addView(TextView(this).apply {
-            text = title; textSize = 15f
-            setTextColor(getColor(R.color.text_primary))
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        if (onAll != null) row.addView(Button(this).apply {
-            text = t("all"); textSize = 12f
-            layoutParams = LinearLayout.LayoutParams(dp(72), dp(34))
-            styleButton(this)
-            setOnClickListener { onAll() }
-        })
-        menuContent.addView(row)
     }
 
     private fun menuCheck(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -393,53 +724,181 @@ class PostcardsActivity : Activity() {
 
     private fun exclusionSection(
         title: String,
-        items: List<Pair<String, String>>,
-        excluded: MutableSet<String>
+        values: List<String>,
+        labels: Map<String, String>,
+        counts: Map<String, Int>,
+        countLabel: (String) -> String,
+        excluded: MutableSet<String>,
+        iconFor: ((String) -> View?)? = null
     ) {
-        menuSectionTitle(title) {
-            excluded.clear(); persistLocal(); schedulePush()
-            updateSettingsUi(); applyFilters()
+        val selectedCount = values.count { it !in excluded }
+        val allChecked = values.isNotEmpty() && selectedCount == values.size
+        val indeterminate = selectedCount in 1 until values.size
+        val anySelected = selectedCount > 0
+
+        val headRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
         }
-        for ((value, label) in items) {
-            menuCheck(label, value !in excluded) { checked ->
-                if (checked) excluded.remove(value) else excluded.add(value)
-                persistLocal(); schedulePush(); applyFilters()
+        val headChip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = chipBackground(anySelected, true)
+            setPadding(dp(8), dp(4), dp(12), dp(4))
+            isClickable = true
+            contentDescription = getString(R.string.cd_select_all) + " " + title
+            setOnClickListener {
+                val makeChecked = !allChecked
+                if (makeChecked) values.forEach { excluded.remove(it) }
+                else values.forEach { excluded.add(it) }
+                persistLocal(); schedulePush(); updateSettingsUi(); applyFilters()
             }
         }
+        headChip.addView(TextView(this).apply {
+            text = when {
+                indeterminate -> "▣"
+                allChecked -> "☑"
+                else -> "☐"
+            }
+            textSize = 14f
+            includeFontPadding = false
+            setTextColor(if (anySelected) Color.WHITE else Color.parseColor("#90CAF9"))
+        })
+        headChip.addView(TextView(this).apply {
+            text = title
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(if (anySelected) Color.WHITE else Color.parseColor("#90CAF9"))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(6) }
+        })
+        headRow.addView(headChip)
+        menuContent.addView(headRow)
+
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (v in values) {
+            val on = v !in excluded
+            val zero = (counts[v] ?: 0) == 0
+            val chip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = chipBackground(on, false)
+                setPadding(dp(6), dp(3), dp(8), dp(3))
+                alpha = if (!on && zero) 0.5f else 1f
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(6) }
+                setOnClickListener {
+                    if (v in excluded) excluded.remove(v) else excluded.add(v)
+                    persistLocal(); schedulePush(); updateSettingsUi(); applyFilters()
+                }
+            }
+            chip.addView(TextView(this).apply {
+                text = if (on) "☑" else "☐"
+                textSize = 13f
+                includeFontPadding = false
+                setTextColor(if (on) Color.WHITE else getColor(R.color.text_secondary))
+            })
+            iconFor?.invoke(v)?.let { iv ->
+                (iv.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                    lp.marginStart = dp(4)
+                    iv.layoutParams = lp
+                }
+                chip.addView(iv)
+            }
+            chip.addView(TextView(this).apply {
+                text = labels[v] ?: v
+                textSize = 12f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(if (on) Color.WHITE else getColor(R.color.text_primary))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = dp(4) }
+            })
+            chip.addView(TextView(this).apply {
+                text = countLabel(v)
+                textSize = 10f
+                setTextColor(
+                    if (on) Color.argb(220, 255, 255, 255)
+                    else getColor(R.color.text_secondary)
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = dp(4) }
+            })
+            row.addView(chip)
+        }
+        menuContent.addView(HorizontalScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) }
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        })
     }
 
     private fun rebuildMenu() {
         if (!::menuContent.isInitialized) return
         menuContent.removeAllViews()
         val catCounts = allCards.groupingBy { it.topic }.eachCount()
+        val catCollected = allCards.filter { it.id in collected }.groupingBy { it.topic }.eachCount()
         exclusionSection(
-            t("category"),
-            topics.map { it to "$it (${catCounts[it] ?: 0})" },
-            catEx
+            title = getString(R.string.menu_category),
+            values = topics,
+            labels = topics.associateWith { topicLabel(it) },
+            counts = catCounts,
+            countLabel = { v -> "${catCollected[v] ?: 0}/${catCounts[v] ?: 0}" },
+            excluded = catEx,
+            iconFor = { topicIconView(it, 14) }
         )
         val srcCounts = allCards.groupingBy { it.source }.eachCount()
         exclusionSection(
-            t("source"),
-            sources.map { it to "$it (${srcCounts[it] ?: 0})" },
-            srcEx
+            title = getString(R.string.menu_source),
+            values = sources,
+            labels = sources.associateWith { it },
+            counts = srcCounts,
+            countLabel = { v -> "(${srcCounts[v] ?: 0})" },
+            excluded = srcEx,
+            iconFor = { sourceIconView(it) }
         )
         val spots = listOf("mushroom", "flower", "hidden", "unknown")
-        val spotCounts = allCards.groupingBy { it.spot }.eachCount()
+        val spotCounts = allCards.groupingBy { spotOf(it) }.eachCount()
         exclusionSection(
-            t("spot"),
-            spots.map { it to "$it (${spotCounts[it] ?: 0})" },
-            spotEx
+            title = getString(R.string.menu_spot),
+            values = spots,
+            labels = spots.associateWith { spotLabel(it) },
+            counts = spotCounts,
+            countLabel = { v -> "(${spotCounts[v] ?: 0})" },
+            excluded = spotEx,
+            iconFor = { v ->
+                if (v == "hidden") ImageView(this).apply {
+                    setImageResource(R.drawable.ic_detector)
+                    layoutParams = LinearLayout.LayoutParams(dp(14), dp(14))
+                } else null
+            }
         )
         val tzCounts = allCards.mapNotNull { offsetOf(it) }.groupingBy { it }.eachCount()
         exclusionSection(
-            t("location"),
-            offsets.map { it to "$it (${tzCounts[it] ?: 0})" },
-            tzEx
+            title = getString(R.string.menu_timezone),
+            values = offsets,
+            labels = offsets.associateWith { it },
+            counts = tzCounts,
+            countLabel = { v -> "(${tzCounts[v] ?: 0})" },
+            excluded = tzEx
         )
 
-        menuSectionTitle(t("order"), null)
+        menuSectionTitle(getString(R.string.menu_order))
         val orderRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((value, label) in listOf("newest" to t("newest"), "oldest" to t("oldest"))) {
+        for ((value, label) in listOf(
+            "newest" to getString(R.string.order_newest),
+            "oldest" to getString(R.string.order_oldest)
+        )) {
             orderRow.addView(Button(this).apply {
                 text = label; textSize = 12f
                 layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
@@ -453,10 +912,10 @@ class PostcardsActivity : Activity() {
         }
         menuContent.addView(orderRow)
 
-        menuSectionTitle("${t("columns")}: $cols", null)
+        menuSectionTitle("${getString(R.string.menu_columns)}: $cols")
         menuContent.addView(SeekBar(this).apply {
-            max = 9
-            progress = cols - 1
+            max = 3
+            progress = (cols - 1).coerceIn(0, 3)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
             )
@@ -464,7 +923,9 @@ class PostcardsActivity : Activity() {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
                         cols = progress + 1
-                        if (::grid.isInitialized) grid.numColumns = cols
+                        if (::grid.isInitialized) {
+                            (grid.layoutManager as? GridLayoutManager)?.spanCount = cols
+                        }
                     }
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -472,14 +933,14 @@ class PostcardsActivity : Activity() {
             })
         })
 
-        menuSectionTitle(t("hide"), null)
-        menuCheck(t("hideCollected"), hideCollected) {
+        menuSectionTitle(getString(R.string.menu_hide))
+        menuCheck(getString(R.string.label_hide_collected), hideCollected) {
             hideCollected = it; persistLocal(); schedulePush(); applyFilters()
         }
-        menuCheck(t("hideError"), hideError) {
+        menuCheck(getString(R.string.label_hide_error), hideError) {
             hideError = it; persistLocal(); schedulePush(); applyFilters()
         }
-        menuCheck(t("hideUnknown"), hideUnknown) {
+        menuCheck(getString(R.string.label_hide_unknown), hideUnknown) {
             hideUnknown = it; persistLocal(); schedulePush(); applyFilters()
         }
     }
@@ -505,7 +966,8 @@ class PostcardsActivity : Activity() {
             wrong.addAll(jsonArrayToSet(JSONArray(prefs.getString("wrong", "[]"))))
             val st = prefs.getString("settings", null)
             if (st != null) applySettingsJson(JSONObject(st), updateUi = false)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("Failed to load local postcards state", e, tag = TAG)
         }
     }
 
@@ -526,7 +988,7 @@ class PostcardsActivity : Activity() {
     private fun applySettingsJson(st: JSONObject, updateUi: Boolean) {
         lang = st.optString("lang", lang).ifEmpty { "en" }
         sortOrder = if (st.optString("sort") == "oldest") "oldest" else "newest"
-        cols = st.optInt("cols", cols).coerceIn(1, 10)
+        cols = st.optInt("cols", cols).coerceIn(1, 4)
         hideCollected = st.optBoolean("hideCollected", hideCollected)
         hideError = st.optBoolean("hideError", hideError)
         hideUnknown = st.optBoolean("hideUnknown", hideUnknown)
@@ -556,13 +1018,19 @@ class PostcardsActivity : Activity() {
 
     private fun updateSettingsUi() {
         if (!::mapTabBtn.isInitialized) return
-        mapTabBtn.text = t("map")
-        postcardsTabBtn.text = t("postcards")
-        settingsTabBtn.text = t("settings")
-        searchInput.hint = t("search")
-        loadMoreBtn.text = t("loadMore")
-        if (allCards.isEmpty()) statusText.text = t("loading")
-        if (::grid.isInitialized) grid.numColumns = cols
+        mapTabBtn.text = getString(R.string.tab_map)
+        val running = MockLocationState.status.isRunning
+        mapTabBtn.setBackgroundResource(
+            if (running) R.drawable.bg_button_start else R.drawable.bg_button_secondary
+        )
+        mapTabBtn.setTextColor(if (running) Color.WHITE else getColor(R.color.text_primary))
+        postcardsTabBtn.text = getString(R.string.tab_postcards)
+        settingsTabBtn.text = getString(R.string.tab_settings)
+        searchInput.hint = getString(R.string.hint_postcards_search)
+        if (allCards.isEmpty()) statusText.text = getString(R.string.status_loading_postcards)
+        if (::grid.isInitialized) {
+            (grid.layoutManager as? GridLayoutManager)?.spanCount = cols
+        }
         rebuildMenu()
     }
 
@@ -581,15 +1049,16 @@ class PostcardsActivity : Activity() {
                 startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse("$BASE/api/auth?action=login&return=app"))
                 )
-            } catch (_: Exception) {
-                Toast.makeText(this, "Cannot open browser for sign-in", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                AppLog.warn("Cannot open browser for sign-in", e, tag = TAG)
+                Toast.makeText(this, R.string.toast_cannot_open_browser, Toast.LENGTH_LONG).show()
             }
         } else {
             AlertDialog.Builder(this)
-                .setTitle("Sign out?")
-                .setMessage("Collected/settings stay on this phone, but stop syncing.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Sign out") { _, _ ->
+                .setTitle(R.string.dialog_sign_out_title)
+                .setMessage(R.string.dialog_sign_out_message)
+                .setNegativeButton(R.string.btn_cancel, null)
+                .setPositiveButton(R.string.action_sign_out) { _, _ ->
                     authToken = null
                     userLabel = ""
                     persistLocal()
@@ -607,7 +1076,7 @@ class PostcardsActivity : Activity() {
         authToken = token
         persistLocal()
         updateAuthUi()
-        Toast.makeText(this, "Signed in, syncing…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, R.string.toast_signed_in_syncing, Toast.LENGTH_SHORT).show()
         fetchStateAndMerge()
         return true
     }
@@ -631,6 +1100,7 @@ class PostcardsActivity : Activity() {
             val json = try {
                 if (text.isEmpty()) null else JSONObject(text)
             } catch (_: Exception) {
+                AppLog.info("Non-JSON response from $url (HTTP $code)", tag = TAG)
                 null
             }
             return Pair(code, json)
@@ -650,7 +1120,7 @@ class PostcardsActivity : Activity() {
                         userLabel = ""
                         persistLocal()
                         updateAuthUi()
-                        Toast.makeText(this, "Sign-in expired, please sign in again", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, R.string.toast_sign_in_expired, Toast.LENGTH_LONG).show()
                     }
                     return@Thread
                 }
@@ -660,6 +1130,7 @@ class PostcardsActivity : Activity() {
                 val (code, state) = httpJson("GET", "$BASE/api/state", null)
                 if (code != 200 || state == null) throw IllegalStateException("HTTP $code")
                 runOnUiThread {
+                    val langBefore = Loc.currentLang(this)
                     userLabel = name.ifEmpty { email }
                     // Merge like the website: union, never lose a tick.
                     collected.addAll(jsonArrayToSet(state.optJSONArray("collected")))
@@ -669,12 +1140,18 @@ class PostcardsActivity : Activity() {
                     persistLocal()
                     updateAuthUi()
                     applyFilters()
-                    Toast.makeText(this, "Synced with henrypc", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, R.string.toast_synced, Toast.LENGTH_SHORT).show()
                     schedulePush()
+                    if (Loc.currentLang(this) != langBefore) recreate()
                 }
             } catch (e: Exception) {
+                AppLog.error("State sync failed", e, tag = TAG)
                 runOnUiThread {
-                    Toast.makeText(this, "Sync failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        this,
+                        getString(R.string.toast_sync_failed, e.message ?: ""),
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
         }.start()
@@ -702,11 +1179,12 @@ class PostcardsActivity : Activity() {
                         userLabel = ""
                         persistLocal()
                         updateAuthUi()
-                        Toast.makeText(this, "Sign-in expired, please sign in again", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, R.string.toast_sign_in_expired, Toast.LENGTH_LONG).show()
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 // Offline: local copy is kept and re-pushed on next change/start.
+                AppLog.info("State push failed: ${e.message}", tag = TAG)
             }
         }.start()
     }
@@ -791,12 +1269,17 @@ class PostcardsActivity : Activity() {
                     )
                     offsets = cards.mapNotNull { offsetOf(it) }.distinct()
                         .sortedBy { it.removePrefix("UTC").toIntOrNull() ?: 0 }
+                    PostcardsStore.cards = cards
+                    PostcardsStore.topics = topics
+                    PostcardsStore.sources = sources
+                    PostcardsStore.offsets = offsets
                     filtersReady = true
                     applySettingsJson(settingsSnapshot(), updateUi = true)
                 }
             } catch (e: Exception) {
+                AppLog.error("Failed to load postcards", e, tag = TAG)
                 runOnUiThread {
-                    statusText.text = "Failed to load postcards: ${e.message}"
+                    statusText.text = getString(R.string.status_load_failed, e.message ?: "")
                 }
             }
         }.start()
@@ -808,13 +1291,14 @@ class PostcardsActivity : Activity() {
         filtered = allCards.filter { card ->
             card.topic !in catEx &&
                 card.source !in srcEx &&
-                card.spot !in spotEx &&
+                spotOf(card) !in spotEx &&
                 (offsetOf(card)?.let { it !in tzEx } ?: true) &&
                 (!hideCollected || card.id !in collected) &&
                 (!hideError || card.id !in wrong) &&
                 (!hideUnknown || card.coord != null) &&
                 (query.isEmpty() ||
                     card.topic.lowercase(Locale.US).contains(query) ||
+                    topicLabelOf(card).lowercase(Locale.US).contains(query) ||
                     card.source.lowercase(Locale.US).contains(query) ||
                     (card.coord ?: "").contains(query))
         }.let { list ->
@@ -827,10 +1311,55 @@ class PostcardsActivity : Activity() {
 
     private fun renderGrid() {
         val visible = filtered.take(shown)
-        statusText.text =
-            "${filtered.size} ${t("postcards")} · ${collected.size} ${t("collected")}"
-        grid.adapter = PostcardAdapter(visible)
-        loadMoreBtn.visibility = if (filtered.size > shown) View.VISIBLE else View.GONE
+        statusText.text = getString(R.string.postcards_count, filtered.size, collected.size)
+        val adapter = grid.adapter as? PostcardAdapter
+        if (adapter == null) {
+            grid.adapter = PostcardAdapter(visible)
+        } else {
+            adapter.submit(visible)
+        }
+    }
+
+    private fun showImageZoom(card: Postcard) {
+        val dialog = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.argb(235, 0, 0, 0))
+        }
+        val image = ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setOnClickListener { dialog.dismiss() }
+        }
+        loadImage(card, image)
+        root.addView(image)
+
+        val close = TextView(this).apply {
+            text = "✕"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.argb(40, 255, 255, 255))
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(44), dp(44)).apply {
+                gravity = Gravity.TOP or Gravity.END
+                topMargin = dp(28)
+                marginEnd = dp(16)
+            }
+            setOnClickListener { dialog.dismiss() }
+        }
+        root.addView(close)
+        root.setOnClickListener { dialog.dismiss() }
+        dialog.setContentView(root)
+        dialog.show()
+        dialog.window?.setLayout(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
     }
 
     private fun showCardDialog(card: Postcard) {
@@ -839,9 +1368,9 @@ class PostcardsActivity : Activity() {
         val hasCoord = lat != null && lng != null &&
             MockLocationState.isValidCoordinate(lat, lng)
         val message = buildString {
-            append(card.topic).append(" · ").append(card.spot)
+            append(topicLabelOf(card)).append(" · ").append(spotLabel(spotOf(card)))
             if (card.source.isNotEmpty()) append(" · ").append(card.source)
-            append("\n").append(card.coord ?: "Unknown coordinate")
+            append("\n").append(card.coord ?: getString(R.string.label_unknown_coordinate))
         }
         val view = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -853,7 +1382,7 @@ class PostcardsActivity : Activity() {
             setTextColor(getColor(R.color.text_primary))
         })
         val dialogRef = arrayOfNulls<AlertDialog>(1)
-        fun favName() = "${card.topic} postcard ${card.coord ?: ""}".trim()
+        fun favName() = getString(R.string.favorite_name, topicLabel(card.topic), card.coord ?: "").trim()
         fun isFav() = hasCoord && MockLocationState.loadFavorites(this).any {
             kotlin.math.abs(it.latitude - lat!!) < 1e-9 &&
                 kotlin.math.abs(it.longitude - lng!!) < 1e-9
@@ -865,7 +1394,7 @@ class PostcardsActivity : Activity() {
             ).apply { topMargin = dp(14) }
         }
         val favBtn = Button(this).apply {
-            text = if (isFav()) "★ Favorited" else "☆ Add to favorite"
+            text = getString(if (isFav()) R.string.action_favorited else R.string.action_add_favorite)
             isEnabled = hasCoord && !isFav()
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
             styleButton(this)
@@ -879,14 +1408,14 @@ class PostcardsActivity : Activity() {
                     favs.add(FavoritePlace(favName(), lat!!, lng!!))
                     MockLocationState.saveFavorites(this@PostcardsActivity, favs)
                 }
-                text = "★ Favorited"; isEnabled = false
+                text = getString(R.string.action_favorited); isEnabled = false
                 Toast.makeText(
-                    this@PostcardsActivity, "Added to favorites", Toast.LENGTH_SHORT
+                    this@PostcardsActivity, R.string.toast_added_favorites, Toast.LENGTH_SHORT
                 ).show()
             }
         }
         val flyBtn = Button(this).apply {
-            text = "✈ Fly there"
+            text = getString(R.string.action_fly)
             isEnabled = hasCoord
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
                 marginStart = dp(8)
@@ -899,11 +1428,19 @@ class PostcardsActivity : Activity() {
         mainRow.addView(favBtn); mainRow.addView(flyBtn)
         view.addView(mainRow)
         if (!hasCoord) view.addView(TextView(this).apply {
-            text = "No coordinate — cannot favorite or fly there."
+            text = getString(R.string.label_no_coordinate)
             textSize = 12f; setTextColor(getColor(R.color.text_secondary))
             setPadding(0, dp(8), 0, 0)
         })
-        // Secondary actions (kept from before): collected / report / source
+        if (hasCoord) view.addView(Button(this).apply {
+            text = getString(R.string.action_copy_coord)
+            textSize = 13f
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+            ).apply { topMargin = dp(8) }
+            styleButton(this)
+            setOnClickListener { copyCoord(card.coord!!) }
+        })
         val subRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -917,33 +1454,35 @@ class PostcardsActivity : Activity() {
             setOnClickListener { action() }
         }
         subRow.addView(subBtn(
-            if (card.id in collected) "✓ Collected" else "Mark collected"
+            getString(
+                if (card.id in collected) R.string.action_collected_done
+                else R.string.action_mark_collected
+            )
         ) {
             if (card.id in collected) collected.remove(card.id) else collected.add(card.id)
             persistLocal(); schedulePush(); applyFilters(); dialogRef[0]?.dismiss()
         })
         subRow.addView(subBtn(
-            if (card.id in wrong) "⚠ Reported" else "Report error"
+            getString(
+                if (card.id in wrong) R.string.action_reported
+                else R.string.action_report_error
+            )
         ) {
             if (card.id in wrong) wrong.remove(card.id) else wrong.add(card.id)
             persistLocal(); schedulePush(); applyFilters(); dialogRef[0]?.dismiss()
         }.apply {
             (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
         })
-        if (card.sourceUrl.isNotEmpty()) subRow.addView(subBtn("Open source") {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(card.sourceUrl)))
-            } catch (_: Exception) {
-                Toast.makeText(this, "Cannot open source", Toast.LENGTH_SHORT).show()
-            }
+        if (card.sourceUrl.isNotEmpty()) subRow.addView(subBtn(getString(R.string.action_open_source)) {
+            openSourceUrl(card.sourceUrl)
         }.apply {
             (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
         })
         view.addView(subRow)
         dialogRef[0] = AlertDialog.Builder(this)
-            .setTitle("Postcard")
+            .setTitle(R.string.dialog_postcard_title)
             .setView(view)
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(R.string.btn_cancel, null)
             .show()
     }
 
@@ -951,13 +1490,10 @@ class PostcardsActivity : Activity() {
      *  Does NOT start/update mocking — the user presses Start on the Map page. */
     private fun flyThere(card: Postcard, lat: Double, lng: Double) {
         MockLocationState.saveLastLocation(this, lat, lng)
-        val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        TabSwitch.to(this, MainActivity::class.java) {
             putExtra(MainActivity.EXTRA_FLY_LAT, lat)
             putExtra(MainActivity.EXTRA_FLY_LNG, lng)
         }
-        startActivity(intent)
-        finish()
     }
 
     private fun imageUrl(card: Postcard): String? {
@@ -980,6 +1516,7 @@ class PostcardsActivity : Activity() {
         imageView.setImageBitmap(null)
         imageExecutor.execute {
             val bitmap = fetchBitmap(url, card) ?: return@execute
+            if (bitmapCache.size > 400) bitmapCache.clear()
             bitmapCache[cacheKey] = bitmap
             runOnUiThread {
                 if (imageView.tag == cacheKey) imageView.setImageBitmap(bitmap)
@@ -1024,104 +1561,494 @@ class PostcardsActivity : Activity() {
         return null
     }
 
+    private fun notifyGridChanged() {
+        grid.adapter?.notifyDataSetChanged()
+    }
+
     private class CellHolder(
+        val root: LinearLayout,
+        val cardBg: GradientDrawable,
+        val imageBox: FrameLayout,
         val image: ImageView,
-        val label: TextView,
-        val collectedBtn: Button,
-        val starBtn: Button,
+        val catBadge: FrameLayout,
+        val catIcon: ImageView,
+        val catEmoji: TextView,
+        val srcBadge: FrameLayout,
+        val srcIcon: ImageView,
+        val srcEmoji: TextView,
+        val stamp: TextView,
+        val content: LinearLayout,
+        val coordText: TextView,
+        val addedText: TextView,
+        val detailsToggle: TextView,
+        val detailsBox: LinearLayout,
+        val sourceText: TextView,
+        val tzText: TextView,
+        val reportBtn: TextView,
+        val collectedToggle: TextView,
+        val starBtn: TextView,
         val flyBtn: Button
     )
 
-    private inner class PostcardAdapter(
-        private val cards: List<Postcard>
-    ) : BaseAdapter() {
-        override fun getCount(): Int = cards.size
-        override fun getItem(position: Int): Postcard = cards[position]
-        override fun getItemId(position: Int): Long = position.toLong()
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-            val card = cards[position]
-            val cell: LinearLayout
-            val holder: CellHolder
-            if (convertView is LinearLayout && convertView.tag is CellHolder) {
-                cell = convertView
-                holder = cell.tag as CellHolder
-            } else {
-                cell = LinearLayout(this@PostcardsActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setBackgroundResource(R.drawable.bg_card)
-                    setPadding(dp(6), dp(6), dp(6), dp(6))
-                }
-                val image = ImageView(this@PostcardsActivity).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(130)
-                    )
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    setBackgroundColor(getColor(R.color.bg_input))
-                }
-                val label = TextView(this@PostcardsActivity).apply {
-                    textSize = 12f
-                    setTextColor(getColor(R.color.text_primary))
-                    gravity = Gravity.CENTER
-                    setPadding(0, dp(4), 0, dp(4))
-                }
-                // Bottom row: Collected (bottom-left) · ☆ favorite · Fly there
-                val bottomRow = LinearLayout(this@PostcardsActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                }
-                val collectedBtn = Button(this@PostcardsActivity).apply {
-                    textSize = 11f
-                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1.2f)
-                    styleButton(this)
-                }
-                val starBtn = Button(this@PostcardsActivity).apply {
-                    textSize = 16f
-                    layoutParams = LinearLayout.LayoutParams(dp(42), dp(38)).apply {
-                        marginStart = dp(4)
-                    }
-                    styleButton(this)
-                }
-                val flyBtn = Button(this@PostcardsActivity).apply {
-                    textSize = 11f
-                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
-                        marginStart = dp(4)
-                    }
-                    styleButton(this, primary = true)
-                }
-                bottomRow.addView(collectedBtn)
-                bottomRow.addView(starBtn)
-                bottomRow.addView(flyBtn)
-                cell.addView(image)
-                cell.addView(label)
-                cell.addView(bottomRow)
-                holder = CellHolder(image, label, collectedBtn, starBtn, flyBtn)
-                cell.tag = holder
-            }
-            val mark = if (card.id in wrong) "⚠ " else ""
-            holder.label.text =
-                "$mark${card.topic} · ${card.spot}\n${card.coord ?: t("unknownCoord")}"
-            holder.collectedBtn.text =
-                (if (card.id in collected) "✓ " else "") + t("collected")
-            holder.collectedBtn.setOnClickListener { toggleCollected(card) }
-            val fav = isFavorite(card)
-            holder.starBtn.text = if (fav) "★" else "☆"
-            holder.starBtn.setTextColor(
-                if (fav) Color.parseColor("#FACC15") else getColor(R.color.text_primary)
+    private fun createCardView(): LinearLayout {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipToOutline = true
+            layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            holder.starBtn.contentDescription = "Favorite"
-            holder.starBtn.setOnClickListener { toggleFavorite(card) }
-            val lat = card.latitude; val lng = card.longitude
-            val hasCoord = lat != null && lng != null &&
-                MockLocationState.isValidCoordinate(lat, lng)
-            holder.flyBtn.text = t("fly")
-            holder.flyBtn.isEnabled = hasCoord
-            holder.flyBtn.alpha = if (hasCoord) 1f else 0.4f
-            holder.flyBtn.setOnClickListener {
-                if (hasCoord) flyThere(card, lat!!, lng!!)
+        }
+        val cardBg = GradientDrawable()
+        root.background = cardBg
+
+        val imageBox = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(110)
+            )
+            setBackgroundColor(getColor(R.color.bg_input))
+        }
+        val image = ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
+        imageBox.addView(image)
+
+        val leftBadges = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { gravity = Gravity.TOP or Gravity.START }
+        }
+        val catBadge = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(22))
+            background = badgeBackground(true)
+            clipToOutline = true
+        }
+        val catIcon = ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        val catEmoji = TextView(this).apply {
+            textSize = 12f
+            includeFontPadding = false
+            setTextColor(Color.BLACK)
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+        }
+        catBadge.addView(catIcon)
+        catBadge.addView(catEmoji)
+        leftBadges.addView(catBadge)
+
+        val srcBadge = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(22)).apply {
+                topMargin = dp(2)
             }
-            loadImage(card, holder.image)
-            return cell
+            background = badgeBackground(true)
+            clipToOutline = true
+        }
+        val srcIcon = ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        val srcEmoji = TextView(this).apply {
+            textSize = 10f
+            includeFontPadding = false
+            setTextColor(Color.BLACK)
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+        }
+        srcBadge.addView(srcIcon)
+        srcBadge.addView(srcEmoji)
+        leftBadges.addView(srcBadge)
+        imageBox.addView(leftBadges)
+
+        val stamp = TextView(this).apply {
+            textSize = 7f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(getColor(R.color.accent_red))
+            letterSpacing = 0.08f
+            rotation = -6f
+            setPadding(dp(3), dp(1), dp(3), dp(1))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.END
+                topMargin = dp(24)
+                marginEnd = dp(4)
+            }
+        }
+        imageBox.addView(stamp)
+
+        val starBtn = TextView(this).apply {
+            textSize = 15f
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            background = badgeBackground(false)
+            clipToOutline = true
+            layoutParams = FrameLayout.LayoutParams(dp(32), dp(28)).apply {
+                gravity = Gravity.TOP or Gravity.END
+            }
+            isClickable = true
+        }
+        imageBox.addView(starBtn)
+        root.addView(imageBox)
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(4), dp(6), dp(6))
+        }
+        root.addView(content)
+
+        val coordText = TextView(this).apply {
+            textSize = 11f
+            setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(getColor(R.color.text_primary))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(2), dp(1), dp(2), dp(1))
+        }
+        content.addView(coordText)
+
+        val metaRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val addedText = TextView(this).apply {
+            textSize = 9f
+            setTextColor(getColor(R.color.text_secondary))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+        }
+        val detailsToggle = TextView(this).apply {
+            textSize = 9f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(dp(4), dp(2), 0, dp(2))
+        }
+        metaRow.addView(addedText)
+        metaRow.addView(detailsToggle)
+        content.addView(metaRow)
+
+        val detailsBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(3), 0, 0)
+        }
+        val sourceText = TextView(this).apply {
+            textSize = 9f
+            setTextColor(getColor(R.color.text_secondary))
+        }
+        val tzText = TextView(this).apply {
+            textSize = 9f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(2), 0, 0)
+        }
+        val reportBtn = TextView(this).apply {
+            textSize = 9f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setPadding(dp(6), dp(3), dp(6), dp(3))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) }
+            isClickable = true
+        }
+        detailsBox.addView(sourceText)
+        detailsBox.addView(tzText)
+        detailsBox.addView(reportBtn)
+        content.addView(detailsBox)
+
+        val footRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(4), 0, 0)
+        }
+        val collectedToggle = TextView(this).apply {
+            textSize = 10f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(getColor(R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            )
+            isClickable = true
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        val flyBtn = Button(this).apply {
+            text = "✈"
+            textSize = 11f
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(28)).apply {
+                marginStart = dp(4)
+            }
+            styleButton(this, primary = true)
+            setPadding(0, 0, 0, 0)
+            setMinWidth(0); setMinimumWidth(0)
+            setMinHeight(0); setMinimumHeight(0)
+        }
+        footRow.addView(collectedToggle)
+        footRow.addView(flyBtn)
+        content.addView(footRow)
+
+        root.tag = CellHolder(
+            root, cardBg, imageBox, image, catBadge, catIcon, catEmoji,
+            srcBadge, srcIcon, srcEmoji, stamp, content, coordText, addedText,
+            detailsToggle, detailsBox, sourceText, tzText, reportBtn,
+            collectedToggle, starBtn, flyBtn
+        )
+        return root
+    }
+
+    private fun bindCard(holder: CellHolder, card: Postcard, parent: ViewGroup?) {
+        val isCollected = card.id in collected
+        val isWrong = card.id in wrong
+        val spot = spotOf(card)
+
+        holder.root.setOnClickListener { showCardDialog(card) }
+        holder.imageBox.setOnClickListener { showImageZoom(card) }
+
+        val bg = holder.cardBg
+        bg.cornerRadius = dp(16).toFloat()
+        bg.setColor(SPOT_BG[spot] ?: SPOT_BG["unknown"]!!)
+        bg.setStroke(
+            dp(1),
+            if (isWrong) getColor(R.color.accent_red) else getColor(R.color.border_subtle)
+        )
+        holder.root.alpha = if (isCollected || isWrong) 0.6f else 1f
+        holder.content.background = spotContentBackground(spot)
+
+        val parentW = parent?.width ?: 0
+        val spacing = dp(8) * (cols - 1).coerceAtLeast(0)
+        val cardW = if (parentW > 0) {
+            ((parentW - (parent?.paddingLeft ?: 0) - (parent?.paddingRight ?: 0) - spacing) /
+                cols.coerceAtLeast(1)).coerceAtLeast(dp(60))
+        } else {
+            dp(160)
+        }
+        val imgH = (cardW * 2 / 3).coerceIn(dp(60), dp(240))
+        val imgBoxLp = holder.imageBox.layoutParams
+        if (imgBoxLp.height != imgH) {
+            imgBoxLp.height = imgH
+            holder.imageBox.layoutParams = imgBoxLp
+        }
+        val badgeW = (cardW / 5).coerceIn(dp(24), dp(40))
+        val badgeH = (badgeW * 3 / 4).coerceIn(dp(18), dp(30))
+        val catLp = holder.catBadge.layoutParams
+        if (catLp.width != badgeW || catLp.height != badgeH) {
+            catLp.width = badgeW
+            catLp.height = badgeH
+            holder.catBadge.layoutParams = catLp
+        }
+        val srcLp = holder.srcBadge.layoutParams
+        if (srcLp.width != badgeW || srcLp.height != badgeH) {
+            srcLp.width = badgeW
+            srcLp.height = badgeH
+            holder.srcBadge.layoutParams = srcLp
+        }
+        val starLp = holder.starBtn.layoutParams
+        if (starLp.width != badgeW || starLp.height != badgeH) {
+            starLp.width = badgeW
+            starLp.height = badgeH
+            holder.starBtn.layoutParams = starLp
+        }
+        val stampLp = holder.stamp.layoutParams as? FrameLayout.LayoutParams
+        if (stampLp != null && stampLp.topMargin != badgeH + dp(4)) {
+            stampLp.topMargin = badgeH + dp(4)
+            holder.stamp.layoutParams = stampLp
+        }
+
+        val topicRes = TOPIC_DRAWABLE[card.topic]
+        if (topicRes != null) {
+            holder.catIcon.visibility = View.VISIBLE
+            holder.catIcon.setImageResource(topicRes)
+            holder.catEmoji.visibility = View.GONE
+        } else {
+            holder.catIcon.visibility = View.GONE
+            holder.catEmoji.visibility = View.VISIBLE
+            holder.catEmoji.text = TOPIC_EMOJI[card.topic] ?: "❓"
+        }
+        holder.catBadge.contentDescription = topicLabelOf(card)
+
+        val srcDom = sourceDomain(card.source).ifEmpty {
+            try {
+                if (card.sourceUrl.isNotEmpty()) URL(card.sourceUrl).host else ""
+            } catch (_: Exception) {
+                ""
+            }
+        }
+        val showSrc = card.source.isNotEmpty() || srcDom.isNotEmpty()
+        holder.srcBadge.visibility = if (showSrc) View.VISIBLE else View.GONE
+        if (showSrc) {
+            holder.srcBadge.contentDescription = card.source.ifEmpty { srcDom }
+            val social = isSocialSource(card.source, card.sourceUrl)
+            if (social && srcDom.isNotEmpty()) {
+                holder.srcEmoji.text = sourceIcon(card.source)
+                loadFavicon(srcDom, holder.srcIcon, holder.srcEmoji)
+            } else {
+                holder.srcIcon.visibility = View.VISIBLE
+                holder.srcIcon.setImageResource(R.drawable.ic_source_globe)
+                holder.srcEmoji.visibility = View.GONE
+            }
+        }
+
+        if (isWrong || isCollected) {
+            holder.stamp.visibility = View.VISIBLE
+            holder.stamp.text =
+                getString(if (isWrong) R.string.label_reported else R.string.label_collected)
+                    .uppercase(Locale.US)
+            holder.stamp.background = GradientDrawable().apply {
+                cornerRadius = dp(3).toFloat()
+                setColor(if (isWrong) getColor(R.color.bg_card) else Color.TRANSPARENT)
+                setStroke(dp(1), getColor(R.color.accent_red))
+            }
+        } else {
+            holder.stamp.visibility = View.GONE
+        }
+
+        if (card.coord != null) {
+            holder.coordText.text = card.coord
+            holder.coordText.setTextColor(getColor(R.color.text_primary))
+        } else {
+            holder.coordText.text = getString(R.string.label_unknown_coord)
+            holder.coordText.setTextColor(getColor(R.color.accent_red))
+        }
+        holder.coordText.setOnClickListener { showCardDialog(card) }
+
+        val added = formatAdded(card.addedAt)
+        holder.addedText.text =
+            if (added.isEmpty()) "" else getString(R.string.label_added) + ": " + added
+
+        val open = card.id in expandedDetails
+        holder.detailsBox.visibility = if (open) View.VISIBLE else View.GONE
+        holder.detailsToggle.text =
+            getString(R.string.label_details) + if (open) " ▾" else " ▸"
+        holder.detailsToggle.setOnClickListener {
+            if (card.id in expandedDetails) expandedDetails.remove(card.id)
+            else expandedDetails.add(card.id)
+            notifyGridChanged()
+        }
+
+        if (card.sourceUrl.isNotEmpty()) {
+            val srcName = card.source.ifEmpty { getString(R.string.label_link) }
+            holder.sourceText.text =
+                getString(R.string.menu_source) + ": " + srcName + " ↗"
+            holder.sourceText.setTextColor(getColor(R.color.accent_green))
+            holder.sourceText.setOnClickListener { openSourceUrl(card.sourceUrl) }
+        } else {
+            val srcName = card.source.ifEmpty {
+                srcDom.ifEmpty { getString(R.string.label_not_recorded) }
+            }
+            holder.sourceText.text = getString(R.string.menu_source) + ": " + srcName
+            holder.sourceText.setTextColor(getColor(R.color.text_secondary))
+            holder.sourceText.setOnClickListener(null)
+        }
+
+        val offset = offsetOf(card)
+        holder.tzText.text = if (offset == null) {
+            getString(R.string.tz_unknown)
+        } else {
+            getString(
+                R.string.tz_line,
+                offset,
+                getString(R.string.label_now),
+                localTimeForOffset(offset),
+                getString(R.string.label_there)
+            )
+        }
+
+        if (isWrong) {
+            holder.reportBtn.text = getString(R.string.action_undo_report)
+            holder.reportBtn.setTextColor(getColor(R.color.bg_screen))
+            holder.reportBtn.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(getColor(R.color.accent_red))
+                setStroke(dp(1), getColor(R.color.accent_red))
+            }
+        } else {
+            holder.reportBtn.text = getString(R.string.action_report_error)
+            holder.reportBtn.setTextColor(getColor(R.color.accent_red))
+            holder.reportBtn.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(1), getColor(R.color.accent_red))
+            }
+        }
+        holder.reportBtn.setOnClickListener {
+            if (card.id in wrong) wrong.remove(card.id) else wrong.add(card.id)
+            persistLocal(); schedulePush(); applyFilters()
+        }
+
+        holder.collectedToggle.text =
+            (if (isCollected) "☑ " else "☐ ") + getString(R.string.label_collected)
+        holder.collectedToggle.setTextColor(
+            if (isCollected) getColor(R.color.accent_green) else getColor(R.color.text_primary)
+        )
+        holder.collectedToggle.setOnClickListener {
+            if (card.id in collected) collected.remove(card.id) else collected.add(card.id)
+            persistLocal(); schedulePush(); applyFilters()
+        }
+
+        val fav = isFavorite(card)
+        holder.starBtn.text = if (fav) "★" else "☆"
+        holder.starBtn.setTextColor(
+            if (fav) Color.parseColor("#D97706") else Color.parseColor("#1D2B1F")
+        )
+        holder.starBtn.contentDescription = getString(R.string.cd_favorite)
+        holder.starBtn.setOnClickListener { toggleFavorite(card) }
+
+        val lat = card.latitude
+        val lng = card.longitude
+        val hasCoord = lat != null && lng != null &&
+            MockLocationState.isValidCoordinate(lat, lng)
+        holder.flyBtn.text = "✈"
+        holder.flyBtn.contentDescription = getString(R.string.action_fly)
+        holder.flyBtn.isEnabled = hasCoord
+        holder.flyBtn.alpha = if (hasCoord) 1f else 0.4f
+        holder.flyBtn.setOnClickListener {
+            if (hasCoord) flyThere(card, lat!!, lng!!)
+        }
+
+        loadImage(card, holder.image)
+    }
+
+    private inner class PostcardAdapter(
+        initial: List<Postcard>
+    ) : RecyclerView.Adapter<PostcardAdapter.VH>() {
+        private var cards: List<Postcard> = initial
+
+        fun submit(newCards: List<Postcard>) {
+            val old = cards
+            if (newCards.size > old.size && newCards.subList(0, old.size) == old) {
+                cards = newCards
+                notifyItemRangeInserted(old.size, newCards.size - old.size)
+            } else {
+                cards = newCards
+                notifyDataSetChanged()
+            }
+        }
+
+        inner class VH(val cell: LinearLayout) : RecyclerView.ViewHolder(cell)
+
+        override fun getItemCount(): Int = cards.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
+            VH(createCardView())
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val card = cards[position]
+            val cellHolder = holder.cell.tag as CellHolder
+            bindCard(cellHolder, card, holder.cell.parent as? ViewGroup)
         }
     }
 }

@@ -4,14 +4,23 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.AppOpsManager
+import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
 import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
@@ -20,14 +29,20 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.AutoCompleteTextView
+import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.Filter
+import android.widget.Filterable
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -37,6 +52,7 @@ import java.util.Locale
 class MainActivity : Activity() {
 
     companion object {
+        private const val TAG = "MainActivity"
         private const val REQUEST_PERMISSIONS = 2001
         private const val SEARCH_TIMEOUT_MS = 8000
         @Volatile
@@ -45,45 +61,97 @@ class MainActivity : Activity() {
         const val EXTRA_FLY_LNG = "fly_lng"
     }
 
-    private lateinit var statusDot: View
-    private lateinit var statusText: TextView
+    private lateinit var mapTabBtn: Button
     private lateinit var jitterCheck: CheckBox
     private lateinit var errorBanner: LinearLayout
     private lateinit var errorText: TextView
     private lateinit var errorDevOptionsBtn: Button
-    private lateinit var searchInput: EditText
+    private lateinit var toggleBtn: Button
+    private lateinit var routeBtn: Button
+    private lateinit var searchInput: AutoCompleteTextView
+    private lateinit var clearInputBtn: ImageButton
     private lateinit var searchBtn: Button
     private lateinit var mapWebView: WebView
-    private lateinit var latInput: EditText
-    private lateinit var lngInput: EditText
-    private lateinit var applyBtn: Button
-    private lateinit var saveFavBtn: Button
-    private lateinit var favoritesContainer: LinearLayout
-    private lateinit var toggleBtn: Button
-    private lateinit var devOptionsBtn: Button
+    private lateinit var centerMapBtn: Button
+    private lateinit var favLeftBtn: Button
+    private lateinit var historyLeftBtn: Button
+    private lateinit var routePanel: LinearLayout
+    private lateinit var routeGenBtn: Button
+    private lateinit var routeSpeedBtn: Button
+    private lateinit var routeSaveBtn: Button
 
     private var selectedLat: Double = MockStatus.DEFAULT_LAT
     private var selectedLng: Double = MockStatus.DEFAULT_LNG
     private var mapReady: Boolean = false
-    private var favorites: MutableList<FavoritePlace> = mutableListOf()
     private var pendingInstallApk: File? = null
+    private var uiLang: String = Loc.DEFAULT
+    private var mapStyle: String = MockLocationState.DEFAULT_MAP_STYLE
+    private var popupSize: String = MockLocationState.DEFAULT_POPUP_SIZE
+    private var popupLat: Double = MockStatus.DEFAULT_LAT
+    private var popupLng: Double = MockStatus.DEFAULT_LNG
+    private var popupToken: Int = 0
+    private var inputDirty: Boolean = false
+    private var updatingInput: Boolean = false
+    private val searchHandler = Handler(Looper.getMainLooper())
+    private var pendingSuggestionSearch: Runnable? = null
+    private var searchRequestSeq: Int = 0
+    private var suggestions: List<SearchSuggestion> = emptyList()
+    private var visibleSuggestions: List<SearchSuggestion> = emptyList()
+    private var routeMode: Boolean = false
+    private val routeWaypoints = mutableListOf<GeoPoint>()
+    private var routePoints: List<GeoPoint> = emptyList()
+    private var routeProfile: String = MockLocationState.ROUTE_PROFILE_CAR
+    private var routeSpeedKmh: Int = 30
+    private var routeFetchSeq: Int = 0
+    private var routeFetching: Boolean = false
+
+    private val suggestionAdapter = object : BaseAdapter(), Filterable {
+        override fun getCount(): Int = visibleSuggestions.size
+        override fun getItem(position: Int): Any = visibleSuggestions[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val view = convertView
+                ?: layoutInflater.inflate(R.layout.item_search_suggestion, parent, false)
+            view.findViewById<TextView>(R.id.suggestionText).text = visibleSuggestions[position].name
+            return view
+        }
+
+        override fun getFilter(): Filter = object : Filter() {
+            // Suggestions come from the remote fetch; keep the built-in
+            // filter inert so it never silently drops results.
+            override fun performFiltering(constraint: CharSequence?): FilterResults =
+                FilterResults().apply { count = 0 }
+
+            override fun publishResults(constraint: CharSequence?, results: FilterResults?) {}
+
+            override fun convertResultToString(resultValue: Any?): CharSequence =
+                (resultValue as? SearchSuggestion)?.name ?: ""
+        }
+    }
 
     private val statusListener: (MockStatus) -> Unit = { status ->
         runOnUiThread { renderStatus(status) }
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(Loc.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        uiLang = Loc.currentLang(this)
         setContentView(R.layout.activity_main)
 
         bindViews()
         restoreInitialState()
         setupWebView()
         setupListeners()
-        renderFavorites()
         handleFlyIntent(intent)
         requestNeededPermissions()
         maybeCheckForUpdates(savedInstanceState)
+        if (MockLocationState.status.isRunning) {
+            MockLocationService.updateLocation(this, selectedLat, selectedLng, jitterCheck.isChecked)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -101,8 +169,9 @@ class MainActivity : Activity() {
         intent.removeExtra(EXTRA_FLY_LAT); intent.removeExtra(EXTRA_FLY_LNG)
         if (!MockLocationState.isValidCoordinate(lat, lng)) return
         selectLocation(lat, lng, moveMap = true, zoom = 15, updateRunning = false)
+        MockLocationState.recordRecentCoordinate(this, "", lat, lng)
         Toast.makeText(
-            this, "Coordinate ready — press Start mocking", Toast.LENGTH_LONG
+            this, R.string.toast_coordinate_ready, Toast.LENGTH_LONG
         ).show()
     }
 
@@ -117,6 +186,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        searchHandler.removeCallbacksAndMessages(null)
         mapWebView.stopLoading()
         mapWebView.removeJavascriptInterface("AndroidBridge")
         mapWebView.destroy()
@@ -124,22 +194,24 @@ class MainActivity : Activity() {
     }
 
     private fun bindViews() {
-        statusDot = findViewById(R.id.statusDot)
-        statusText = findViewById(R.id.statusText)
+        mapTabBtn = findViewById(R.id.mapTabBtn)
         jitterCheck = findViewById(R.id.jitterCheck)
         errorBanner = findViewById(R.id.errorBanner)
         errorText = findViewById(R.id.errorText)
         errorDevOptionsBtn = findViewById(R.id.errorDevOptionsBtn)
         searchInput = findViewById(R.id.searchInput)
+        clearInputBtn = findViewById(R.id.clearInputBtn)
         searchBtn = findViewById(R.id.searchBtn)
         mapWebView = findViewById(R.id.mapWebView)
-        latInput = findViewById(R.id.latInput)
-        lngInput = findViewById(R.id.lngInput)
-        applyBtn = findViewById(R.id.applyBtn)
-        saveFavBtn = findViewById(R.id.saveFavBtn)
-        favoritesContainer = findViewById(R.id.favoritesContainer)
         toggleBtn = findViewById(R.id.toggleBtn)
-        devOptionsBtn = findViewById(R.id.devOptionsBtn)
+        routeBtn = findViewById(R.id.routeBtn)
+        centerMapBtn = findViewById(R.id.centerMapBtn)
+        favLeftBtn = findViewById(R.id.favLeftBtn)
+        historyLeftBtn = findViewById(R.id.historyLeftBtn)
+        routePanel = findViewById(R.id.routePanel)
+        routeGenBtn = findViewById(R.id.routeGenBtn)
+        routeSpeedBtn = findViewById(R.id.routeSpeedBtn)
+        routeSaveBtn = findViewById(R.id.routeSaveBtn)
     }
 
     private fun restoreInitialState() {
@@ -148,6 +220,9 @@ class MainActivity : Activity() {
         selectedLat = if (current.isRunning) current.latitude else last.latitude
         selectedLng = if (current.isRunning) current.longitude else last.longitude
         updateCoordInputs(selectedLat, selectedLng)
+        mapStyle = MockLocationState.loadMapStyle(this)
+        popupSize = MockLocationState.loadPopupSize(this)
+        routeSpeedKmh = MockLocationState.loadRouteSpeedKmh(this)
 
         val jitter = if (current.isRunning) {
             current.jitterEnabled
@@ -155,7 +230,7 @@ class MainActivity : Activity() {
             MockLocationState.loadJitterEnabled(this)
         }
         jitterCheck.isChecked = jitter
-        favorites = MockLocationState.loadFavorites(this)
+        updateRouteUi()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -169,13 +244,25 @@ class MainActivity : Activity() {
         }
         mapWebView.webChromeClient = WebChromeClient()
         mapWebView.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                val payload = JSONObject()
+                    .put("lang", Loc.currentLang(this@MainActivity))
+                    .put("hint", getString(R.string.map_hint))
+                    .put("offlineTitle", getString(R.string.map_offline_title))
+                    .put("offlineBody", getString(R.string.map_offline_body))
+                mapWebView.evaluateJavascript("setLang($payload);", null)
+                mapWebView.evaluateJavascript("setMapStyle('$mapStyle');", null)
+                mapWebView.evaluateJavascript("setPopupSize('$popupSize');", null)
+            }
+
             override fun onReceivedError(
                 view: WebView?,
                 request: WebResourceRequest?,
                 error: WebResourceError?
             ) {
                 if (request?.isForMainFrame == false &&
-                    request.url?.host?.contains("unpkg.com") == true
+                    request.url?.toString()?.contains("leaflet@1.9.4") == true
                 ) {
                     runOnUiThread {
                         mapWebView.evaluateJavascript("showOffline();", null)
@@ -188,28 +275,73 @@ class MainActivity : Activity() {
     }
 
     private fun setupListeners() {
-        searchBtn.setOnClickListener { performSearch() }
+        searchBtn.setOnClickListener { submitInput() }
         searchInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
-                performSearch()
+                submitInput()
                 true
             } else {
                 false
             }
         }
-
-        applyBtn.setOnClickListener {
-            val lat = MockLocationState.parseCoordinate(latInput.text.toString())
-            val lng = MockLocationState.parseCoordinate(lngInput.text.toString())
-            if (lat == null || lng == null || !MockLocationState.isValidCoordinate(lat, lng)) {
-                Toast.makeText(this, R.string.error_invalid_coords, Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
+        searchInput.setAdapter(suggestionAdapter)
+        searchInput.setDropDownBackgroundResource(R.drawable.bg_search_dropdown)
+        searchInput.threshold = 1
+        searchInput.setOnItemClickListener { _, _, position, _ ->
+            val picked = suggestions.getOrNull(position) ?: return@setOnItemClickListener
+            showSuggestion(picked)
+        }
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                updateClearButton()
+                if (updatingInput) return
+                inputDirty = true
+                val query = s?.toString()?.trim().orEmpty()
+                cancelPendingSuggestionSearch()
+                searchInput.dismissDropDown()
+                visibleSuggestions = emptyList()
+                suggestionAdapter.notifyDataSetChanged()
+                if (query.length >= 2 && parseCoordinateText(query) == null) {
+                    scheduleSuggestionSearch(query)
+                }
             }
-            hideKeyboard()
-            selectLocation(lat, lng, moveMap = true, zoom = 15)
+        })
+        clearInputBtn.setOnClickListener {
+            searchInput.setText("")
+            inputDirty = false
+            updateClearButton()
+        }
+        updateClearButton()
+
+        routeBtn.setOnClickListener { toggleRouteMode() }
+        routeGenBtn.setOnClickListener {
+            val nextProfile = if (routePoints.size < 2) {
+                MockLocationState.ROUTE_PROFILE_CAR
+            } else if (routeProfile == MockLocationState.ROUTE_PROFILE_CAR) {
+                MockLocationState.ROUTE_PROFILE_FOOT
+            } else {
+                MockLocationState.ROUTE_PROFILE_CAR
+            }
+            routeProfile = nextProfile
+            updateRouteUi()
+            generateRouteForProfile(nextProfile)
+        }
+        routeSpeedBtn.setOnClickListener { showRouteSpeedDialog() }
+        routeSaveBtn.setOnClickListener { showSaveRouteDialog() }
+
+        centerMapBtn.setOnClickListener {
+            selectLocation(selectedLat, selectedLng, moveMap = true, zoom = 15)
         }
 
-        saveFavBtn.setOnClickListener { showSaveFavoriteDialog() }
+        favLeftBtn.setOnClickListener {
+            startActivity(Intent(this, FavoritesActivity::class.java))
+        }
+
+        historyLeftBtn.setOnClickListener {
+            startActivity(Intent(this, HistoryActivity::class.java))
+        }
 
         jitterCheck.setOnCheckedChangeListener { _, isChecked ->
             MockLocationState.saveJitterEnabled(this, isChecked)
@@ -222,43 +354,37 @@ class MainActivity : Activity() {
             if (MockLocationState.status.isRunning) {
                 MockLocationService.stop(this)
             } else {
-                val lat = MockLocationState.parseCoordinate(latInput.text.toString()) ?: selectedLat
-                val lng = MockLocationState.parseCoordinate(lngInput.text.toString()) ?: selectedLng
-                if (!MockLocationState.isValidCoordinate(lat, lng)) {
-                    Toast.makeText(this, R.string.error_invalid_coords, Toast.LENGTH_SHORT).show()
+                if (!isMockLocationAllowed()) {
+                    showMockLocationDialog()
                     return@setOnClickListener
                 }
-                selectedLat = lat
-                selectedLng = lng
-                MockLocationState.saveLastLocation(this, lat, lng)
-                MockLocationState.update { it.copy(errorMessage = null) }
-                MockLocationService.start(this, lat, lng, jitterCheck.isChecked)
+                if (routeMode) {
+                    startRouteMocking()
+                } else {
+                    val parsed = if (inputDirty) parseCoordInput() else null
+                    val lat = parsed?.first ?: selectedLat
+                    val lng = parsed?.second ?: selectedLng
+                    if (!MockLocationState.isValidCoordinate(lat, lng)) {
+                        Toast.makeText(this, R.string.error_invalid_coords, Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    selectedLat = lat
+                    selectedLng = lng
+                    MockLocationState.saveLastLocation(this, lat, lng)
+                    MockLocationState.recordRecentCoordinate(this, "", lat, lng)
+                    MockLocationState.update { it.copy(errorResId = null) }
+                    hideLocationPopup()
+                    MockLocationService.start(this, lat, lng, jitterCheck.isChecked)
+                }
             }
         }
 
         findViewById<Button>(R.id.postcardsTabBtn).setOnClickListener {
-            startActivity(Intent(this, PostcardsActivity::class.java))
+            TabSwitch.to(this, PostcardsActivity::class.java)
         }
         findViewById<Button>(R.id.settingsTabBtn).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+            TabSwitch.to(this, SettingsActivity::class.java)
         }
-        // Tab labels follow the app language chosen in Settings
-        val lang = try {
-            val st = getSharedPreferences("henrypc_sync", MODE_PRIVATE)
-                .getString("settings", null)
-            if (st == null) "en" else org.json.JSONObject(st).optString("lang", "en")
-        } catch (_: Exception) {
-            "en"
-        }
-        val tabLabels = when (lang) {
-            "zh" -> Triple("地圖", "明信片", "設定")
-            "ja" -> Triple("マップ", "ポストカード", "設定")
-            else -> Triple("Map", "Postcards", "Settings")
-        }
-        findViewById<Button>(R.id.mapTabBtn).text = tabLabels.first
-        findViewById<Button>(R.id.postcardsTabBtn).text = tabLabels.second
-        findViewById<Button>(R.id.settingsTabBtn).text = tabLabels.third
-        devOptionsBtn.setOnClickListener { openDeveloperOptions() }
         errorDevOptionsBtn.setOnClickListener { openDeveloperOptions() }
     }
 
@@ -267,12 +393,19 @@ class MainActivity : Activity() {
         lng: Double,
         moveMap: Boolean,
         zoom: Int = 0,
-        updateRunning: Boolean = true
+        updateRunning: Boolean = true,
+        updateInput: Boolean = true
     ) {
         if (!MockLocationState.isValidCoordinate(lat, lng)) return
         selectedLat = lat
         selectedLng = lng
-        updateCoordInputs(lat, lng)
+        if (updateInput) {
+            updateCoordInputs(lat, lng)
+        } else {
+            // Map taps/pin drags must not overwrite the input field; the tap
+            // becomes the active selection instead.
+            inputDirty = false
+        }
         MockLocationState.saveLastLocation(this, lat, lng)
 
         if (moveMap && mapReady) {
@@ -288,72 +421,112 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun submitInput() {
+        val text = searchInput.text.toString().trim()
+        if (text.isEmpty()) return
+        val parsed = parseCoordinateText(text)
+        if (parsed != null) {
+            cancelPendingSuggestionSearch()
+            hideSuggestions()
+            hideKeyboard()
+            val fromLat = selectedLat
+            val fromLng = selectedLng
+            selectLocation(parsed.first, parsed.second, moveMap = true, zoom = 15)
+            MockLocationState.recordRecentCoordinate(this, "", parsed.first, parsed.second)
+            showLocationPopup(parsed.first, parsed.second, fromLat, fromLng)
+        } else {
+            performSearch()
+        }
+    }
+
+    private fun parseCoordinateText(text: String): Pair<Double, Double>? {
+        val parts = text.split(",")
+        if (parts.size != 2) return null
+        val lat = MockLocationState.parseCoordinate(parts[0]) ?: return null
+        val lng = MockLocationState.parseCoordinate(parts[1]) ?: return null
+        return if (MockLocationState.isValidCoordinate(lat, lng)) lat to lng else null
+    }
+
+    private fun parseCoordInput(): Pair<Double, Double>? = parseCoordinateText(searchInput.text.toString())
+
     private fun updateCoordInputs(lat: Double, lng: Double) {
-        latInput.setText(MockLocationState.formatCoord(lat))
-        lngInput.setText(MockLocationState.formatCoord(lng))
+        updatingInput = true
+        searchInput.setText(
+            MockLocationState.formatCoord(lat) + ", " + MockLocationState.formatCoord(lng)
+        )
+        updatingInput = false
+        inputDirty = false
+        cancelPendingSuggestionSearch()
+        hideSuggestions()
+        updateClearButton()
+    }
+
+    private fun updateClearButton() {
+        clearInputBtn.visibility =
+            if (searchInput.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun scheduleSuggestionSearch(query: String) {
+        val runnable = Runnable { fetchSuggestions(query, explicit = false) }
+        pendingSuggestionSearch = runnable
+        searchHandler.postDelayed(runnable, 400L)
+    }
+
+    private fun cancelPendingSuggestionSearch() {
+        pendingSuggestionSearch?.let { searchHandler.removeCallbacks(it) }
+        pendingSuggestionSearch = null
+    }
+
+    private fun setSuggestionList(list: List<SearchSuggestion>) {
+        suggestions = list
+        visibleSuggestions = list
+        suggestionAdapter.notifyDataSetChanged()
+    }
+
+    private fun hideSuggestions() {
+        visibleSuggestions = emptyList()
+        suggestionAdapter.notifyDataSetChanged()
+        searchInput.dismissDropDown()
+    }
+
+    private fun showSuggestion(suggestion: SearchSuggestion) {
+        cancelPendingSuggestionSearch()
+        hideSuggestions()
+        hideKeyboard()
+        val fromLat = selectedLat
+        val fromLng = selectedLng
+        selectLocation(suggestion.lat, suggestion.lng, moveMap = true, zoom = 15)
+        MockLocationState.recordRecentCoordinate(this, suggestion.name, suggestion.lat, suggestion.lng)
+        showLocationPopup(suggestion.lat, suggestion.lng, fromLat, fromLng)
+    }
+
+    private fun styleMapTab(active: Boolean) {
+        mapTabBtn.setBackgroundResource(
+            if (active) R.drawable.bg_button_start else R.drawable.bg_button_secondary
+        )
+        mapTabBtn.setTextColor(if (active) Color.WHITE else getColor(R.color.text_primary))
     }
 
     private fun renderStatus(status: MockStatus) {
-        val dotDrawable = statusDot.background as? GradientDrawable
         if (status.isRunning) {
-            statusText.text = getString(
-                R.string.status_active,
-                MockLocationState.formatCoord(status.latitude),
-                MockLocationState.formatCoord(status.longitude)
-            )
-            dotDrawable?.setColor(getColor(R.color.accent_green))
             toggleBtn.setText(R.string.action_stop)
             toggleBtn.setBackgroundResource(R.drawable.bg_button_stop)
         } else {
-            statusText.setText(R.string.status_stopped)
-            dotDrawable?.setColor(getColor(R.color.text_secondary))
-            toggleBtn.setText(R.string.action_start)
+            toggleBtn.setText(R.string.action_fly_here)
             toggleBtn.setBackgroundResource(R.drawable.bg_button_start)
         }
+        styleMapTab(status.isRunning)
 
-        val err = status.errorMessage
-        if (!err.isNullOrBlank()) {
-            errorText.text = err
+        val errRes = status.errorResId
+        if (errRes != null) {
+            errorText.text = getString(errRes)
             errorBanner.visibility = View.VISIBLE
         } else {
             errorBanner.visibility = View.GONE
         }
     }
 
-    private fun renderFavorites() {
-        favoritesContainer.removeAllViews()
-        val density = resources.displayMetrics.density
-        val padH = (12 * density).toInt()
-        val padV = (7 * density).toInt()
-        val marginEnd = (8 * density).toInt()
-
-        for (fav in favorites) {
-            val chip = TextView(this).apply {
-                text = fav.name
-                textSize = 12f
-                setTextColor(getColor(R.color.text_primary))
-                setBackgroundResource(R.drawable.bg_chip)
-                setPadding(padH, padV, padH, padV)
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    this.marginEnd = marginEnd
-                }
-                setOnClickListener {
-                    selectLocation(fav.latitude, fav.longitude, moveMap = true, zoom = 15)
-                }
-                setOnLongClickListener {
-                    confirmRemoveFavorite(fav)
-                    true
-                }
-            }
-            favoritesContainer.addView(chip)
-        }
-    }
-
-    private fun showSaveFavoriteDialog() {
+    private fun showSaveFavoriteDialog(presetLat: Double? = null, presetLng: Double? = null) {
         val input = EditText(this).apply {
             hint = getString(R.string.dialog_save_hint)
             setSingleLine(true)
@@ -367,29 +540,15 @@ class MainActivity : Activity() {
             .setPositiveButton(R.string.btn_save) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isEmpty()) return@setPositiveButton
-                val lat = MockLocationState.parseCoordinate(latInput.text.toString()) ?: selectedLat
-                val lng = MockLocationState.parseCoordinate(lngInput.text.toString()) ?: selectedLng
+                val parsed = if (inputDirty) parseCoordInput() else null
+                val lat = presetLat ?: parsed?.first ?: selectedLat
+                val lng = presetLng ?: parsed?.second ?: selectedLng
                 if (!MockLocationState.isValidCoordinate(lat, lng)) {
                     Toast.makeText(this, R.string.error_invalid_coords, Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
-                favorites.add(FavoritePlace(name, lat, lng))
-                MockLocationState.saveFavorites(this, favorites)
-                renderFavorites()
+                addFavorite(name, lat, lng)
                 Toast.makeText(this, getString(R.string.toast_saved, name), Toast.LENGTH_SHORT).show()
-            }
-            .show()
-    }
-
-    private fun confirmRemoveFavorite(fav: FavoritePlace) {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.dialog_delete_title)
-            .setMessage(getString(R.string.dialog_delete_message, fav.name))
-            .setNegativeButton(R.string.btn_cancel, null)
-            .setPositiveButton(R.string.btn_remove) { _, _ ->
-                favorites.remove(fav)
-                MockLocationState.saveFavorites(this, favorites)
-                renderFavorites()
             }
             .show()
     }
@@ -398,13 +557,22 @@ class MainActivity : Activity() {
         val query = searchInput.text.toString().trim()
         if (query.isEmpty()) return
         hideKeyboard()
-        searchBtn.isEnabled = false
+        cancelPendingSuggestionSearch()
+        fetchSuggestions(query, explicit = true)
+    }
+
+    private fun fetchSuggestions(query: String, explicit: Boolean) {
+        val seq = ++searchRequestSeq
+        if (explicit) searchBtn.isEnabled = false
 
         Thread {
             var connection: HttpURLConnection? = null
+            var results: List<SearchSuggestion>? = null
             try {
                 val encoded = URLEncoder.encode(query, "UTF-8")
-                val url = URL("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=$encoded")
+                val url = URL(
+                    "https://nominatim.openstreetmap.org/search?format=json&limit=6&q=$encoded"
+                )
                 connection = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = SEARCH_TIMEOUT_MS
@@ -414,36 +582,59 @@ class MainActivity : Activity() {
 
                 val code = connection.responseCode
                 if (code != HttpURLConnection.HTTP_OK) {
-                    runOnUiThread {
-                        Toast.makeText(this, R.string.error_search_failed, Toast.LENGTH_SHORT).show()
+                    AppLog.warn("Address search HTTP $code", tag = TAG)
+                } else {
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONArray(body)
+                    val list = mutableListOf<SearchSuggestion>()
+                    val seen = mutableSetOf<String>()
+                    for (i in 0 until json.length()) {
+                        val item = json.getJSONObject(i)
+                        val name = item.optString("display_name").trim()
+                        val lat = item.optString("lat").toDoubleOrNull() ?: continue
+                        val lng = item.optString("lon").toDoubleOrNull() ?: continue
+                        if (name.isEmpty()) continue
+                        if (!MockLocationState.isValidCoordinate(lat, lng)) continue
+                        if (seen.add(name)) list.add(SearchSuggestion(name, lat, lng))
                     }
-                    return@Thread
+                    results = list
                 }
-
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
-                val results = JSONArray(body)
-                if (results.length() == 0) {
-                    runOnUiThread {
-                        Toast.makeText(this, R.string.error_search_not_found, Toast.LENGTH_SHORT).show()
-                    }
-                    return@Thread
-                }
-
-                val first = results.getJSONObject(0)
-                val lat = first.getString("lat").toDouble()
-                val lng = first.getString("lon").toDouble()
-
-                runOnUiThread {
-                    selectLocation(lat, lng, moveMap = true, zoom = 15)
-                }
-            } catch (_: Exception) {
-                runOnUiThread {
-                    Toast.makeText(this, R.string.error_search_failed, Toast.LENGTH_SHORT).show()
-                }
+            } catch (e: Exception) {
+                AppLog.warn("Address search failed", e, tag = TAG)
             } finally {
                 connection?.disconnect()
-                runOnUiThread {
-                    searchBtn.isEnabled = true
+            }
+
+            val fetched = results
+            runOnUiThread {
+                if (explicit) searchBtn.isEnabled = true
+                if (seq != searchRequestSeq) return@runOnUiThread
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (searchInput.text.toString().trim() != query) return@runOnUiThread
+
+                if (fetched == null) {
+                    if (explicit) {
+                        Toast.makeText(this, R.string.error_search_failed, Toast.LENGTH_SHORT).show()
+                    }
+                    return@runOnUiThread
+                }
+
+                if (fetched.isEmpty()) {
+                    setSuggestionList(emptyList())
+                    searchInput.dismissDropDown()
+                    if (explicit) {
+                        Toast.makeText(this, R.string.error_search_not_found, Toast.LENGTH_SHORT).show()
+                    }
+                    return@runOnUiThread
+                }
+
+                setSuggestionList(fetched)
+                if (explicit && fetched.size == 1) {
+                    showSuggestion(fetched[0])
+                } else {
+                    if (searchInput.width > 0) searchInput.dropDownWidth = searchInput.width
+                    searchInput.dismissDropDown()
+                    searchInput.showDropDown()
                 }
             }
         }.start()
@@ -461,6 +652,7 @@ class MainActivity : Activity() {
     }
 
     private fun showUpdateDialog(info: UpdateInfo) {
+        AppLog.info("Update available: ${info.versionName}", tag = TAG)
         val current = UpdateManager.currentVersionName(this)
         AlertDialog.Builder(this)
             .setTitle(R.string.update_title)
@@ -471,6 +663,7 @@ class MainActivity : Activity() {
     }
 
     private fun startUpdateDownload(info: UpdateInfo) {
+        AppLog.info("Downloading update ${info.versionName}", tag = TAG)
         val density = resources.displayMetrics.density
         val pad = (20 * density).toInt()
 
@@ -552,24 +745,81 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // Favorites may have been added from the Postcards tab
-        favorites = MockLocationState.loadFavorites(this)
-        renderFavorites()
-        val pending = pendingInstallApk ?: return
-        pendingInstallApk = null
-        if (UpdateManager.canInstallPackages(this)) {
-            if (!UpdateManager.launchInstaller(this, pending)) {
-                Toast.makeText(this, R.string.update_install_failed, Toast.LENGTH_LONG).show()
+        // Finish an update install that was waiting for the user to grant permission.
+        pendingInstallApk?.let { pending ->
+            pendingInstallApk = null
+            if (UpdateManager.canInstallPackages(this)) {
+                if (!UpdateManager.launchInstaller(this, pending)) {
+                    Toast.makeText(this, R.string.update_install_failed, Toast.LENGTH_LONG).show()
+                }
+            } else {
+                AppLog.info("Install permission still not granted", tag = TAG)
+                Toast.makeText(this, R.string.update_permission_needed, Toast.LENGTH_LONG).show()
             }
-        } else {
-            Toast.makeText(this, R.string.update_permission_needed, Toast.LENGTH_LONG).show()
         }
+        // Language may have changed in the Settings tab: rebuild in the new locale.
+        if (Loc.currentLang(this) != uiLang) {
+            recreate()
+            return
+        }
+        val last = MockLocationState.loadLastLocation(this)
+        if (last.latitude != selectedLat || last.longitude != selectedLng) {
+            selectLocation(last.latitude, last.longitude, moveMap = true, zoom = 15, updateRunning = false)
+        }
+        val style = MockLocationState.loadMapStyle(this)
+        if (style != mapStyle) {
+            mapStyle = style
+            mapWebView.evaluateJavascript("setMapStyle('$style');", null)
+        }
+        val size = MockLocationState.loadPopupSize(this)
+        if (size != popupSize) {
+            popupSize = size
+            mapWebView.evaluateJavascript("setPopupSize('$size');", null)
+        }
+        MockLocationState.pendingRoute?.let { pending ->
+            MockLocationState.pendingRoute = null
+            loadSavedRoute(pending)
+        }
+    }
+
+    private fun isMockLocationAllowed(): Boolean {
+        return try {
+            val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow(
+                    AppOpsManager.OPSTR_MOCK_LOCATION,
+                    Process.myUid(),
+                    packageName
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow(
+                    AppOpsManager.OPSTR_MOCK_LOCATION,
+                    Process.myUid(),
+                    packageName
+                )
+            }
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (e: Exception) {
+            AppLog.warn("AppOps mock location check failed", e, tag = TAG)
+            false
+        }
+    }
+
+    private fun showMockLocationDialog() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.dialog_mock_title)
+            .setMessage(R.string.dialog_mock_message)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.dialog_mock_open) { _, _ -> openDeveloperOptions() }
+            .show()
     }
 
     private fun openDeveloperOptions() {
         try {
             startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("Cannot open developer options", e, tag = TAG)
             Toast.makeText(this, R.string.toast_dev_options_missing, Toast.LENGTH_LONG).show()
         }
     }
@@ -601,6 +851,7 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_PERMISSIONS) {
             val fineIndex = permissions.indexOf(Manifest.permission.ACCESS_FINE_LOCATION)
             if (fineIndex >= 0 && grantResults.getOrNull(fineIndex) != PackageManager.PERMISSION_GRANTED) {
+                AppLog.warn("Location permission denied by user", tag = TAG)
                 Toast.makeText(this, R.string.toast_permission_needed, Toast.LENGTH_SHORT).show()
             }
         }
@@ -613,11 +864,437 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showLocationPopup(lat: Double, lng: Double, fromLat: Double, fromLng: Double) {
+        popupLat = lat
+        popupLng = lng
+        popupToken++
+        val token = popupToken
+        val coords = MockLocationState.formatCoord(lat) + ", " + MockLocationState.formatCoord(lng)
+        val meters = distanceMeters(fromLat, fromLng, lat, lng)
+        val distanceText = getString(
+            R.string.label_distance,
+            String.format(Locale.US, "%.2fkm", meters / 1000.0)
+        )
+        val payload = JSONObject()
+            .put("lat", lat)
+            .put("lng", lng)
+            .put("place", getString(R.string.label_loading_place))
+            .put("coords", coords)
+            .put("distance", distanceText)
+        mapWebView.evaluateJavascript("showLocationPopup($payload);", null)
+        reverseGeocode(lat, lng, token)
+    }
+
+    private fun hideLocationPopup() {
+        popupToken++
+        mapWebView.evaluateJavascript("hideLocationPopup();", null)
+    }
+
+    private fun distanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val earthRadius = 6_371_000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2)
+        return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0.0, 1 - a)))
+    }
+
+    private fun reverseGeocode(lat: Double, lng: Double, token: Int) {
+        Thread {
+            var connection: HttpURLConnection? = null
+            var name: String? = null
+            try {
+                val url = URL(
+                    "https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&lat=$lat&lon=$lng"
+                )
+                connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = SEARCH_TIMEOUT_MS
+                    readTimeout = SEARCH_TIMEOUT_MS
+                    setRequestProperty("User-Agent", "FakeGPSAndroid/1.0")
+                }
+                if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    val obj = JSONObject(body)
+                    val display = obj.optString("display_name").trim()
+                    if (display.isNotEmpty()) name = display
+                }
+            } catch (e: Exception) {
+                AppLog.warn("Reverse geocode failed", e, tag = TAG)
+            } finally {
+                connection?.disconnect()
+            }
+            runOnUiThread {
+                if (token != popupToken) return@runOnUiThread
+                val text = name ?: getString(R.string.label_selected_location)
+                mapWebView.evaluateJavascript("setPopupPlaceName(" + JSONObject.quote(text) + ");", null)
+            }
+        }.start()
+    }
+
+    private fun copyCoordinates(lat: Double, lng: Double) {
+        val text = MockLocationState.formatCoord(lat) + ", " + MockLocationState.formatCoord(lng)
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("coords", text))
+        Toast.makeText(this, R.string.toast_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun toggleRouteMode() {
+        if (routeMode) exitRouteMode() else enterRouteMode()
+    }
+
+    private fun enterRouteMode() {
+        routeMode = true
+        routeWaypoints.clear()
+        routePoints = emptyList()
+        routeProfile = MockLocationState.ROUTE_PROFILE_CAR
+        routeFetchSeq++
+        routeFetching = false
+        hideLocationPopup()
+        routeBtn.setBackgroundResource(R.drawable.bg_button_blue)
+        routeBtn.setTextColor(Color.WHITE)
+        updateRouteUi()
+        mapWebView.evaluateJavascript("setRouteMode(true);", null)
+        mapWebView.evaluateJavascript(
+            "setHintText(" + JSONObject.quote(getString(R.string.map_hint_route)) + ");",
+            null
+        )
+    }
+
+    private fun exitRouteMode() {
+        routeMode = false
+        routeWaypoints.clear()
+        routePoints = emptyList()
+        routeFetchSeq++
+        routeFetching = false
+        routeBtn.setBackgroundResource(R.drawable.bg_button_secondary)
+        routeBtn.setTextColor(getColor(R.color.text_primary))
+        updateRouteUi()
+        mapWebView.evaluateJavascript("setRouteMode(false);", null)
+        mapWebView.evaluateJavascript(
+            "setHintText(" + JSONObject.quote(getString(R.string.map_hint)) + ");",
+            null
+        )
+    }
+
+    private fun updateRouteUi() {
+        routePanel.visibility = if (routeMode) View.VISIBLE else View.GONE
+        routeSpeedBtn.text = getString(R.string.route_speed_btn, routeSpeedKmh)
+        routeGenBtn.isEnabled = !routeFetching
+        routeSaveBtn.isEnabled = !routeFetching
+        val isCar = routeProfile == MockLocationState.ROUTE_PROFILE_CAR
+        routeGenBtn.text = getString(
+            if (isCar) R.string.action_generate_route_car else R.string.action_generate_route_walk
+        )
+        routeGenBtn.setBackgroundResource(
+            if (isCar) R.drawable.bg_button_blue else R.drawable.bg_button_green
+        )
+        routeGenBtn.setTextColor(Color.WHITE)
+    }
+
+    private fun setRouteWaypointsOnMap(points: List<GeoPoint>) {
+        val array = JSONArray()
+        for (p in points) array.put(JSONArray().put(p.latitude).put(p.longitude))
+        mapWebView.evaluateJavascript("setRouteWaypoints($array);", null)
+    }
+
+    private fun setRoutePolylineOnMap(points: List<GeoPoint>) {
+        val array = JSONArray()
+        for (p in points) array.put(JSONArray().put(p.latitude).put(p.longitude))
+        val color = if (routeProfile == MockLocationState.ROUTE_PROFILE_FOOT) {
+            "#10b981"
+        } else {
+            "#3b82f6"
+        }
+        mapWebView.evaluateJavascript("setRoutePolyline($array, '$color');", null)
+    }
+
+    private fun generateRouteForProfile(profile: String) {
+        if (routeWaypoints.size < 2) {
+            Toast.makeText(this, R.string.toast_route_need_points, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val waypoints = routeWaypoints.toList()
+        val seq = ++routeFetchSeq
+        if (profile == MockLocationState.ROUTE_PROFILE_FOOT) {
+            routeFetching = false
+            updateRouteUi()
+            applyGeneratedRoute(profile, waypoints, routeDistanceMeters(waypoints))
+            return
+        }
+        routeFetching = true
+        updateRouteUi()
+
+        Thread {
+            var connection: HttpURLConnection? = null
+            var points: List<GeoPoint>? = null
+            var distanceMeters = 0.0
+            try {
+                val coords = waypoints.joinToString(";") { p ->
+                    String.format(Locale.US, "%.6f,%.6f", p.longitude, p.latitude)
+                }
+                val url = URL(
+                    "https://routing.openstreetmap.de/routed-car/route/v1/driving/$coords" +
+                        "?overview=simplified&geometries=geojson&steps=false"
+                )
+                connection = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = SEARCH_TIMEOUT_MS
+                    readTimeout = SEARCH_TIMEOUT_MS
+                    setRequestProperty("User-Agent", "FakeGPSAndroid/1.0")
+                }
+                val code = connection.responseCode
+                if (code != HttpURLConnection.HTTP_OK) {
+                    AppLog.warn("Route fetch HTTP $code", tag = TAG)
+                } else {
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(body)
+                    val routes = json.optJSONArray("routes")
+                    if (routes != null && routes.length() > 0) {
+                        val route = routes.getJSONObject(0)
+                        distanceMeters = route.optDouble("distance", 0.0)
+                        val geometry = route.optJSONObject("geometry")
+                        val coordsArr = geometry?.optJSONArray("coordinates")
+                        if (coordsArr != null) {
+                            val parsed = mutableListOf<GeoPoint>()
+                            for (i in 0 until coordsArr.length()) {
+                                val pair = coordsArr.optJSONArray(i) ?: continue
+                                val lng = pair.optDouble(0, Double.NaN)
+                                val lat = pair.optDouble(1, Double.NaN)
+                                if (MockLocationState.isValidCoordinate(lat, lng)) {
+                                    parsed.add(GeoPoint(lat, lng))
+                                }
+                            }
+                            if (parsed.size >= 2) points = parsed
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                AppLog.warn("Route fetch failed", e, tag = TAG)
+            } finally {
+                connection?.disconnect()
+            }
+
+            val fetched = points
+            val fetchedDistance = distanceMeters
+            runOnUiThread {
+                if (seq != routeFetchSeq) return@runOnUiThread
+                routeFetching = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (!routeMode || routeWaypoints != waypoints) {
+                    updateRouteUi()
+                    return@runOnUiThread
+                }
+                if (fetched == null || fetched.size < 2) {
+                    updateRouteUi()
+                    Toast.makeText(this, R.string.toast_route_failed, Toast.LENGTH_SHORT).show()
+                    return@runOnUiThread
+                }
+                applyGeneratedRoute(profile, fetched, fetchedDistance)
+            }
+        }.start()
+    }
+
+    private fun applyGeneratedRoute(
+        profile: String,
+        points: List<GeoPoint>,
+        distanceMeters: Double
+    ) {
+        routePoints = points
+        routeProfile = profile
+        routeSpeedKmh = if (profile == MockLocationState.ROUTE_PROFILE_FOOT) 5 else 30
+        MockLocationState.saveRouteSpeedKmh(this, routeSpeedKmh)
+        updateRouteUi()
+        setRoutePolylineOnMap(points)
+        val km = distanceMeters / 1000.0
+        val speedMps = routeSpeedKmh / 3.6
+        val minutes = if (speedMps > 0) {
+            (distanceMeters / speedMps / 60.0).toInt().coerceAtLeast(1)
+        } else {
+            0
+        }
+        Toast.makeText(
+            this,
+            getString(
+                R.string.toast_route_ready,
+                String.format(Locale.US, "%.1f", km),
+                minutes
+            ),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun routeDistanceMeters(points: List<GeoPoint>): Double {
+        var total = 0.0
+        for (i in 1 until points.size) {
+            total += haversineMeters(points[i - 1], points[i])
+        }
+        return total
+    }
+
+    private fun haversineMeters(a: GeoPoint, b: GeoPoint): Double {
+        val earthRadius = 6371000.0
+        val lat1 = Math.toRadians(a.latitude)
+        val lat2 = Math.toRadians(b.latitude)
+        val dLat = lat2 - lat1
+        val dLng = Math.toRadians(b.longitude - a.longitude)
+        val h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2)
+        return 2 * earthRadius * Math.asin(Math.sqrt(h).coerceIn(0.0, 1.0))
+    }
+
+    private fun showRouteSpeedDialog() {
+        val presets = intArrayOf(5, 10, 15, 30, 50, 80, 100)
+        val labels = presets.map { getString(R.string.route_speed_option, it) }.toTypedArray()
+        val checked = presets.indexOf(routeSpeedKmh)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.dialog_route_speed_title)
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                routeSpeedKmh = presets[which]
+                MockLocationState.saveRouteSpeedKmh(this, routeSpeedKmh)
+                updateRouteUi()
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    private fun showSaveRouteDialog() {
+        val points = if (routePoints.size >= 2) routePoints else routeWaypoints.toList()
+        if (routeWaypoints.size < 2 || points.size < 2) {
+            Toast.makeText(this, R.string.toast_route_need_points, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val input = EditText(this).apply {
+            hint = getString(R.string.dialog_save_route_hint)
+            setSingleLine(true)
+            setPadding(40, 28, 40, 28)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.dialog_save_route_title)
+            .setView(input)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.btn_save) { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isEmpty()) return@setPositiveButton
+                val route = SavedRoute(
+                    name = name,
+                    profile = routeProfile,
+                    waypoints = routeWaypoints.toList(),
+                    points = points,
+                    speedKmh = routeSpeedKmh,
+                    createdAt = System.currentTimeMillis()
+                )
+                val routes = MockLocationState.loadSavedRoutes(this)
+                routes.add(route)
+                MockLocationState.saveSavedRoutes(this, routes)
+                Toast.makeText(
+                    this,
+                    getString(R.string.toast_route_saved, name),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .show()
+    }
+
+    private fun startRouteMocking() {
+        val points = if (routePoints.size >= 2) routePoints else routeWaypoints.toList()
+        if (routeWaypoints.size < 2 || points.size < 2) {
+            Toast.makeText(this, R.string.toast_route_need_points, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val start = points.first()
+        selectedLat = start.latitude
+        selectedLng = start.longitude
+        MockLocationState.saveLastLocation(this, start.latitude, start.longitude)
+        MockLocationState.update { it.copy(errorResId = null) }
+        hideLocationPopup()
+        selectLocation(start.latitude, start.longitude, moveMap = true, zoom = 15, updateRunning = false)
+        val route = SavedRoute(
+            name = "",
+            profile = routeProfile,
+            waypoints = routeWaypoints.toList(),
+            points = points,
+            speedKmh = routeSpeedKmh,
+            createdAt = System.currentTimeMillis()
+        )
+        MockLocationState.addRecentRoute(this, route)
+        MockLocationService.startRoute(this, points, routeSpeedKmh, jitterCheck.isChecked)
+        Toast.makeText(this, R.string.toast_route_started, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun loadSavedRoute(route: SavedRoute) {
+        routeMode = true
+        routeWaypoints.clear()
+        routeWaypoints.addAll(route.waypoints)
+        routePoints = if (route.points.size >= 2) route.points else route.waypoints
+        routeProfile = route.profile
+        routeSpeedKmh = route.speedKmh
+        MockLocationState.saveRouteSpeedKmh(this, routeSpeedKmh)
+        routeFetchSeq++
+        routeFetching = false
+        hideLocationPopup()
+        routeBtn.setBackgroundResource(R.drawable.bg_button_blue)
+        routeBtn.setTextColor(Color.WHITE)
+        updateRouteUi()
+        mapWebView.evaluateJavascript("setRouteMode(true);", null)
+        mapWebView.evaluateJavascript(
+            "setHintText(" + JSONObject.quote(getString(R.string.map_hint_route)) + ");",
+            null
+        )
+        setRouteWaypointsOnMap(routeWaypoints)
+        setRoutePolylineOnMap(routePoints)
+    }
+
+    private fun addFavorite(name: String, lat: Double, lng: Double) {
+        val favs = MockLocationState.loadFavorites(this)
+        favs.add(FavoritePlace(name, lat, lng))
+        MockLocationState.saveFavorites(this, favs)
+    }
+
+    private data class SearchSuggestion(
+        val name: String,
+        val lat: Double,
+        val lng: Double
+    )
+
     private inner class MapBridge {
         @JavascriptInterface
         fun onLocationSelected(lat: Double, lng: Double) {
             runOnUiThread {
-                selectLocation(lat, lng, moveMap = false)
+                val fromLat = selectedLat
+                val fromLng = selectedLng
+                selectLocation(lat, lng, moveMap = false, updateInput = false)
+                MockLocationState.recordRecentCoordinate(this@MainActivity, "", lat, lng)
+                showLocationPopup(lat, lng, fromLat, fromLng)
+            }
+        }
+
+        @JavascriptInterface
+        fun onRouteWaypoint(lat: Double, lng: Double) {
+            runOnUiThread {
+                if (!routeMode) return@runOnUiThread
+                if (!MockLocationState.isValidCoordinate(lat, lng)) return@runOnUiThread
+                routeWaypoints.add(GeoPoint(lat, lng))
+                routePoints = emptyList()
+                routeFetchSeq++
+                routeFetching = false
+                updateRouteUi()
+            }
+        }
+
+        @JavascriptInterface
+        fun copyCoordinates(lat: Double, lng: Double) {
+            runOnUiThread {
+                this@MainActivity.copyCoordinates(lat, lng)
+            }
+        }
+
+        @JavascriptInterface
+        fun favoriteLocation(lat: Double, lng: Double) {
+            runOnUiThread {
+                showSaveFavoriteDialog(lat, lng)
             }
         }
 

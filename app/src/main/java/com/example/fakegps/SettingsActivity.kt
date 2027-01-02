@@ -8,7 +8,6 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -28,15 +27,20 @@ import java.net.URL
 class SettingsActivity : Activity() {
 
     companion object {
+        private const val TAG = "SettingsActivity"
         private const val BASE = "https://henrypc.vercel.app"
     }
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var mapTabBtn: Button
     private lateinit var langLabel: TextView
     private lateinit var googleLabel: TextView
     private lateinit var googleBtn: Button
     private lateinit var hintLabel: TextView
     private val langButtons = mutableMapOf<String, Button>()
+    private val mapStyleButtons = mutableMapOf<String, Button>()
+    private val popupSizeButtons = mutableMapOf<String, Button>()
+    private var uiLang: String = Loc.DEFAULT
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -49,38 +53,6 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun t(key: String): String {
-        val zh = mapOf(
-            "map" to "地圖", "postcards" to "明信片", "settings" to "設定",
-            "language" to "🌐 語言", "google" to "Google 帳戶",
-            "signIn" to "使用 Google 登入",
-            "signOut" to "登出",
-            "hint" to "登入同步已收集明信片和設定",
-            "signedIn" to "已登入",
-            "notSignedIn" to "未登入 — 已收集只存在這部手機"
-        )
-        val ja = mapOf(
-            "map" to "マップ", "postcards" to "ポストカード", "settings" to "設定",
-            "language" to "🌐 言語", "google" to "Google アカウント",
-            "signIn" to "Googleでログイン",
-            "signOut" to "ログアウト",
-            "hint" to "ログインで収集済みポストカードと設定を同期",
-            "signedIn" to "ログイン中",
-            "notSignedIn" to "未ログイン — 収集済みはこの端末のみ"
-        )
-        val en = mapOf(
-            "map" to "Map", "postcards" to "Postcards", "settings" to "Settings",
-            "language" to "🌐 Language", "google" to "Google account",
-            "signIn" to "Sign in with Google",
-            "signOut" to "Sign out",
-            "hint" to "Sign in to sync Collected postcard + settings",
-            "signedIn" to "Signed in",
-            "notSignedIn" to "Not signed in — Collected stays on this phone"
-        )
-        return (when (currentLang()) { "zh" -> zh; "ja" -> ja; else -> en })[key]
-            ?: en[key] ?: key
-    }
-
     private fun styleButton(b: Button, primary: Boolean = false): Button = b.apply {
         setBackgroundResource(
             if (primary) R.drawable.bg_button_start else R.drawable.bg_button_secondary
@@ -90,14 +62,23 @@ class SettingsActivity : Activity() {
         minHeight = 0
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(Loc.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        uiLang = Loc.currentLang(this)
         prefs = getSharedPreferences("henrypc_sync", Context.MODE_PRIVATE)
         buildUi()
     }
 
     override fun onResume() {
         super.onResume()
+        if (Loc.currentLang(this) != uiLang) {
+            recreate()
+            return
+        }
         refresh()
     }
 
@@ -109,36 +90,29 @@ class SettingsActivity : Activity() {
         }
 
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val mapTab = Button(this).apply {
-            text = t("map")
+        mapTabBtn = Button(this).apply {
+            text = getString(R.string.tab_map)
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
             styleButton(this)
             setOnClickListener {
-                startActivity(
-                    Intent(this@SettingsActivity, MainActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    }
-                )
-                finish()
+                TabSwitch.to(this@SettingsActivity, MainActivity::class.java)
             }
         }
         val postcardsTab = Button(this).apply {
-            text = t("postcards")
+            text = getString(R.string.tab_postcards)
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) }
             styleButton(this)
             setOnClickListener {
-                startActivity(Intent(this@SettingsActivity, PostcardsActivity::class.java))
-                finish()
+                TabSwitch.to(this@SettingsActivity, PostcardsActivity::class.java)
             }
         }
         val settingsTab = Button(this).apply {
-            text = t("settings")
+            text = getString(R.string.tab_settings)
             isEnabled = false
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) }
             styleButton(this)
         }
-        tabs.addView(mapTab); tabs.addView(postcardsTab); tabs.addView(settingsTab)
+        tabs.addView(mapTabBtn); tabs.addView(postcardsTab); tabs.addView(settingsTab)
         root.addView(tabs)
 
         val scroll = ScrollView(this).apply {
@@ -155,6 +129,7 @@ class SettingsActivity : Activity() {
         root.addView(scroll)
 
         langLabel = TextView(this).apply {
+            text = getString(R.string.settings_language)
             textSize = 16f
             setTextColor(getColor(R.color.text_primary))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -180,7 +155,96 @@ class SettingsActivity : Activity() {
         }
         content.addView(langRow)
 
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_map_style)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+
+        val styleRow1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        for ((key, labelRes) in listOf(
+            "osm" to R.string.map_style_osm,
+            "light" to R.string.map_style_light,
+            "dark" to R.string.map_style_dark
+        )) {
+            val b = Button(this).apply {
+                text = getString(labelRes)
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    if (key != "osm") marginStart = dp(8)
+                }
+                setOnClickListener { setMapStyle(key) }
+            }
+            mapStyleButtons[key] = b
+            styleRow1.addView(b)
+        }
+        content.addView(styleRow1)
+
+        val styleRow2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        for ((key, labelRes) in listOf(
+            "topo" to R.string.map_style_topo,
+            "satellite" to R.string.map_style_satellite
+        )) {
+            val b = Button(this).apply {
+                text = getString(labelRes)
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    if (key != "topo") marginStart = dp(8)
+                }
+                setOnClickListener { setMapStyle(key) }
+            }
+            mapStyleButtons[key] = b
+            styleRow2.addView(b)
+        }
+        content.addView(styleRow2)
+
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_popup_size)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+
+        val popupSizeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        for ((key, labelRes) in listOf(
+            "small" to R.string.popup_size_small,
+            "medium" to R.string.popup_size_medium,
+            "large" to R.string.popup_size_large
+        )) {
+            val b = Button(this).apply {
+                text = getString(labelRes)
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    if (key != "small") marginStart = dp(8)
+                }
+                setOnClickListener { setPopupSize(key) }
+            }
+            popupSizeButtons[key] = b
+            popupSizeRow.addView(b)
+        }
+        content.addView(popupSizeRow)
+
         googleLabel = TextView(this).apply {
+            text = getString(R.string.settings_google)
             textSize = 16f
             setTextColor(getColor(R.color.text_primary))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -223,19 +287,42 @@ class SettingsActivity : Activity() {
 
     private fun refresh() {
         if (!::langLabel.isInitialized) return
-        langLabel.text = t("language")
-        googleLabel.text = t("google")
+        langLabel.text = getString(R.string.settings_language)
+        googleLabel.text = getString(R.string.settings_google)
         val token = prefs.getString("token", null)
         val user = prefs.getString("user", "") ?: ""
         hintLabel.text = if (token == null) {
-            t("hint") + "\n" + t("notSignedIn")
+            getString(R.string.settings_hint) + "\n" + getString(R.string.status_not_signed_in)
         } else {
-            t("signedIn") + if (user.isNotEmpty()) ": $user" else ""
+            getString(R.string.status_signed_in) + if (user.isNotEmpty()) ": $user" else ""
         }
-        googleBtn.text = if (token == null) t("signIn") else t("signOut")
+        googleBtn.text = if (token == null) {
+            getString(R.string.action_sign_in_google)
+        } else {
+            getString(R.string.action_sign_out)
+        }
         styleButton(googleBtn, primary = token == null)
+        val running = MockLocationState.status.isRunning
+        mapTabBtn.setBackgroundResource(
+            if (running) R.drawable.bg_button_start else R.drawable.bg_button_secondary
+        )
+        mapTabBtn.setTextColor(if (running) Color.WHITE else getColor(R.color.text_primary))
         val lang = currentLang()
         for ((code, b) in langButtons) styleButton(b, primary = code == lang)
+        val style = MockLocationState.loadMapStyle(this)
+        for ((key, b) in mapStyleButtons) styleButton(b, primary = key == style)
+        val popupSize = MockLocationState.loadPopupSize(this)
+        for ((key, b) in popupSizeButtons) styleButton(b, primary = key == popupSize)
+    }
+
+    private fun setMapStyle(style: String) {
+        MockLocationState.saveMapStyle(this, style)
+        refresh()
+    }
+
+    private fun setPopupSize(size: String) {
+        MockLocationState.savePopupSize(this, size)
+        refresh()
     }
 
     private fun setLanguage(code: String) {
@@ -244,10 +331,11 @@ class SettingsActivity : Activity() {
             val obj = if (st == null) JSONObject() else JSONObject(st)
             obj.put("lang", code)
             prefs.edit().putString("settings", obj.toString()).apply()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.warn("Failed to save language setting", e, tag = TAG)
         }
-        refresh()
         pushState()
+        recreate()
     }
 
     private fun onGoogleButton() {
@@ -259,15 +347,16 @@ class SettingsActivity : Activity() {
                 startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse("$BASE/api/auth?action=login&return=app"))
                 )
-            } catch (_: Exception) {
-                Toast.makeText(this, "Cannot open browser for sign-in", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                AppLog.warn("Cannot open browser for sign-in", e, tag = TAG)
+                Toast.makeText(this, R.string.toast_cannot_open_browser, Toast.LENGTH_LONG).show()
             }
         } else {
             AlertDialog.Builder(this)
-                .setTitle(t("signOut") + "?")
-                .setMessage("Collected/settings stay on this phone, but stop syncing.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton(t("signOut")) { _, _ ->
+                .setTitle(R.string.dialog_sign_out_title)
+                .setMessage(R.string.dialog_sign_out_message)
+                .setNegativeButton(R.string.btn_cancel, null)
+                .setPositiveButton(R.string.action_sign_out) { _, _ ->
                     prefs.edit().remove("token").putString("user", "").apply()
                     refresh()
                 }
@@ -296,8 +385,9 @@ class SettingsActivity : Activity() {
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 conn.responseCode
                 conn.disconnect()
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 // Offline: local copy kept, re-pushed by Postcards tab later.
+                AppLog.info("State push failed: ${e.message}", tag = TAG)
             }
         }.start()
     }
