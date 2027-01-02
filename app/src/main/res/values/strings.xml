@@ -245,6 +245,7 @@
     <string name="overlay_stop">Stop</string>
     <string name="overlay_open_app">Open app</string>
     <string name="overlay_no_favorites">No favorites yet — star a postcard or save a place first.</string>
+    <string name="overlay_next_favorite">Next favorite</string>
     <string name="overlay_permission_title">🕹 Floating joystick</string>
     <string name="overlay_permission_message">Allow drawing over other apps to get the floating blue joystick button while mocking — drag to walk in any direction, jump to favorites, or stop without reopening the app. Mocking works without it too.</string>
 <string name="overlay_permission_open">Allow</string>

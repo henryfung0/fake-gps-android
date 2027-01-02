@@ -1,6 +1,7 @@
 package com.example.fakegps
 
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -9,16 +10,19 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.math.hypot
 import kotlin.math.min
 
@@ -209,6 +213,12 @@ class JoystickOverlay(
         setCoordinate(status.latitude, status.longitude)
         panel.addView(coords)
 
+        // Current location postcard image (if any)
+        val currentPostcardCard = findCurrentPostcardCard(status.latitude, status.longitude)
+        if (currentPostcardCard != null && PostcardImages.url(currentPostcardCard) != null) {
+            panel.addView(buildCurrentPostcardPreview(currentPostcardCard))
+        }
+
         val joystick = JoystickView(context) { x, y ->
             callbacks.onJoystick(x, y, speedKmh / 3.6)
         }
@@ -219,34 +229,21 @@ class JoystickOverlay(
             }
         )
 
-        // Speed chips
-        val speedRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, dp(10))
-        }
-        val chips = mutableListOf<Button>()
-        for (kmh in SPEED_KMH) {
-            val chip = Button(context).apply {
-                text = "$kmh km/h"
-                textSize = 12f
-                minWidth = 0
-                minimumWidth = 0
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = dp(6) }
+        speedBtn = Button(context).apply {
+            updateSpeedButtonText()
+            textSize = 13f
+            setTextColor(TEXT_MAIN)
+            background = rounded(Color.parseColor("#37474F"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)
+            ).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(10)
+                bottomMargin = dp(10)
             }
-            chip.setOnClickListener {
-                speedKmh = kmh
-                styleChips(chips)
-            }
-            chips.add(chip)
-            speedRow.addView(chip)
+            setOnClickListener { showSpeedDialog() }
         }
-        styleChips(chips)
-        panel.addView(speedRow)
+        panel.addView(speedBtn)
 
         // Favorites / Stop
         val actionRow = LinearLayout(context).apply {
@@ -289,6 +286,112 @@ class JoystickOverlay(
             chip.background = rounded(if (selected) BLUE else Color.parseColor("#37474F"))
             chip.setTextColor(TEXT_MAIN)
         }
+    }
+
+    private fun updateSpeedButtonText() {
+        speedBtn?.text = if (isRandomSpeed) {
+            loc.getString(R.string.route_speed_random_btn, randomSpeedMinKmh, randomSpeedMaxKmh)
+        } else {
+            "${speedKmh} km/h"
+        }
+    }
+
+    private var isRandomSpeed = false
+    private var randomSpeedMinKmh = 5
+    private var randomSpeedMaxKmh = 30
+
+    private fun showSpeedDialog() {
+        val presets = listOf(-1, 5, 10, 15, 30, 50, 80, 100)  // -1 = Random
+        val labels = presets.map {
+            if (it == -1) loc.getString(R.string.route_speed_random)
+            else loc.getString(R.string.route_speed_option, it)
+        }.toTypedArray()
+        val checked = if (isRandomSpeed) 0 else presets.indexOf(speedKmh).coerceAtLeast(0)
+        AlertDialog.Builder(loc)
+            .setTitle(R.string.dialog_route_speed_title)
+            .setSingleChoiceItems(labels, checked) { _, which ->
+                if (presets[which] == -1) {
+                    // Random speed - show min/max dialog
+                    showRandomSpeedRangeDialog()
+                } else {
+                    speedKmh = presets[which]
+                    isRandomSpeed = false
+                    updateSpeedButtonText()
+                }
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    private var speedBtn: Button? = null
+
+    private fun showRandomSpeedRangeDialog() {
+        val view = LinearLayout(loc).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(16), dp(24), dp(8))
+        }
+        view.addView(TextView(loc).apply {
+            text = loc.getString(R.string.settings_random_speed_car)
+            textSize = 15f
+            setTextColor(loc.getColor(R.color.text_primary))
+            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+        })
+        val minRow = LinearLayout(loc).apply { orientation = LinearLayout.HORIZONTAL }
+        val minInput = EditText(loc).apply {
+            setText(randomSpeedMinKmh.toString())
+            hint = loc.getString(R.string.settings_random_speed_min)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setTextColor(loc.getColor(R.color.text_primary))
+            setHintTextColor(loc.getColor(R.color.text_secondary))
+        }
+        minRow.addView(TextView(loc).apply {
+            text = loc.getString(R.string.settings_random_speed_min)
+            textSize = 14f
+            setTextColor(loc.getColor(R.color.text_secondary))
+            setPadding(dp(12), 0, dp(12), 0)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        })
+        minRow.addView(minInput)
+        view.addView(minRow)
+        val maxRow = LinearLayout(loc).apply { orientation = LinearLayout.HORIZONTAL }
+        val maxInput = EditText(loc).apply {
+            setText(randomSpeedMaxKmh.toString())
+            hint = loc.getString(R.string.settings_random_speed_max)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setTextColor(loc.getColor(R.color.text_primary))
+            setHintTextColor(loc.getColor(R.color.text_secondary))
+        }
+        maxRow.addView(TextView(loc).apply {
+            text = loc.getString(R.string.settings_random_speed_max)
+            textSize = 14f
+            setTextColor(loc.getColor(R.color.text_secondary))
+            setPadding(dp(12), 0, dp(12), 0)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        })
+        maxRow.addView(maxInput)
+        view.addView(maxRow)
+        AlertDialog.Builder(loc)
+            .setTitle(loc.getString(R.string.settings_random_speed_help_title))
+            .setView(view)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.btn_save) { _, _ ->
+                val min = minInput.text.toString().toIntOrNull() ?: 5
+                val max = maxInput.text.toString().toIntOrNull() ?: 30
+                if (min < max) {
+                    randomSpeedMinKmh = min.coerceIn(1, 200)
+                    randomSpeedMaxKmh = max.coerceIn(1, 200)
+                    if (randomSpeedMinKmh >= randomSpeedMaxKmh) {
+                        randomSpeedMaxKmh = randomSpeedMinKmh + 5
+                    }
+                    isRandomSpeed = true
+                    updateSpeedButtonText()
+                } else {
+                    Toast.makeText(loc, R.string.toast_speed_range_invalid, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .show()
     }
 
     private fun rounded(color: Int): GradientDrawable = GradientDrawable().apply {
@@ -358,9 +461,21 @@ class JoystickOverlay(
             panel.addView(ScrollView(context).apply {
                 addView(list)
                 layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(340)
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(280)
                 )
             })
+
+            val nextFavBtn = Button(context).apply {
+                text = "⏭ ${loc.getString(R.string.overlay_next_favorite)}"
+                textSize = 13f
+                setTextColor(TEXT_MAIN)
+                background = rounded(Color.parseColor("#37474F"))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(44)
+                ).apply { topMargin = dp(10) }
+                setOnClickListener { teleportNextFavorite(favorites) }
+            }
+            panel.addView(nextFavBtn)
         }
         frame.addView(panel)
     }
@@ -372,6 +487,80 @@ class JoystickOverlay(
             kotlin.math.abs(c.latitude!! - fav.latitude) < 1e-9 &&
             kotlin.math.abs(c.longitude!! - fav.longitude) < 1e-9
         }
+    }
+
+    private fun teleportNextFavorite(favorites: List<FavoritePlace>) {
+        if (favorites.size < 2) return
+        val currentLat = MockLocationState.status.latitude
+        val currentLng = MockLocationState.status.longitude
+        var foundCurrent = false
+        var nextFav: FavoritePlace? = null
+        for (fav in favorites) {
+            if (foundCurrent) {
+                nextFav = fav
+                break
+            }
+            if (kotlin.math.abs(fav.latitude - currentLat) < 1e-9 &&
+                kotlin.math.abs(fav.longitude - currentLng) < 1e-9
+            ) {
+                foundCurrent = true
+            }
+        }
+        if (nextFav == null) nextFav = favorites.first()
+        callbacks.onTeleport(nextFav)
+        showCollapsed()
+    }
+
+    private fun findCurrentPostcardCard(lat: Double, lng: Double): Postcard? {
+        val cards = PostcardsStore.cards ?: return null
+        return cards.firstOrNull { c ->
+            c.latitude != null && c.longitude != null &&
+            kotlin.math.abs(c.latitude!! - lat) < 1e-9 &&
+            kotlin.math.abs(c.longitude!! - lng) < 1e-9
+        }
+    }
+
+    private fun buildCurrentPostcardPreview(card: Postcard): FrameLayout {
+        val box = FrameLayout(context).apply {
+            setBackgroundResource(R.drawable.bg_thumb)
+            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(dp(80), dp(80)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(6)
+                bottomMargin = dp(6)
+            }
+        }
+        val placeholder = ImageView(context).apply {
+            setImageResource(R.drawable.ic_pin)
+            setColorFilter(TEXT_DIM)
+            layoutParams = FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER)
+        }
+        box.addView(placeholder)
+        if (PostcardImages.url(card) != null) {
+            val key = PostcardImages.cacheKey(card)
+            val image = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                visibility = View.GONE
+                tag = key
+            }
+            box.addView(image)
+            PostcardImages.cached(card)?.let {
+                image.setImageBitmap(it)
+                image.visibility = View.VISIBLE
+                placeholder.visibility = View.GONE
+            } ?: PostcardImages.load(card) { bitmap ->
+                if (image.tag == key) {
+                    image.setImageBitmap(bitmap)
+                    image.visibility = View.VISIBLE
+                    placeholder.visibility = View.GONE
+                }
+            }
+        }
+        return box
     }
 
     private fun buildFavoriteRow(
