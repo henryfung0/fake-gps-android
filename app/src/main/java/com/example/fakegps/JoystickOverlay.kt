@@ -1,7 +1,6 @@
 package com.example.fakegps
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -10,19 +9,16 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.provider.Settings
-import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
-import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 
@@ -213,12 +209,6 @@ class JoystickOverlay(
         setCoordinate(status.latitude, status.longitude)
         panel.addView(coords)
 
-        // Current location postcard image (if any)
-        val currentPostcardCard = findCurrentPostcardCard(status.latitude, status.longitude)
-        if (currentPostcardCard != null && PostcardImages.url(currentPostcardCard) != null) {
-            panel.addView(buildCurrentPostcardPreview(currentPostcardCard))
-        }
-
         val joystick = JoystickView(context) { x, y ->
             callbacks.onJoystick(x, y, speedKmh / 3.6)
         }
@@ -229,23 +219,36 @@ class JoystickOverlay(
             }
         )
 
-        speedBtn = Button(context).apply {
-            updateSpeedButtonText()
-            textSize = 13f
-            setTextColor(TEXT_MAIN)
-            background = rounded(Color.parseColor("#37474F"))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)
-            ).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(10)
-                bottomMargin = dp(10)
-            }
-            setOnClickListener { showSpeedDialog() }
+        // Speed chips
+        val speedRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(10))
         }
-        panel.addView(speedBtn)
+        val chips = mutableListOf<Button>()
+        for (kmh in SPEED_KMH) {
+            val chip = Button(context).apply {
+                text = "$kmh km/h"
+                textSize = 12f
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(6) }
+            }
+            chip.setOnClickListener {
+                speedKmh = kmh
+                styleChips(chips)
+            }
+            chips.add(chip)
+            speedRow.addView(chip)
+        }
+        styleChips(chips)
+        panel.addView(speedRow)
 
-        // Favorites / Stop
+        // Favorites / Stop / Collected (when at favorite spot)
         val actionRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
         }
@@ -257,6 +260,20 @@ class JoystickOverlay(
                 .apply { marginEnd = dp(8) }
             setOnClickListener { showFavorites() }
         }
+        actionRow.addView(favoritesBtn)
+
+        if (isCurrentSpotFavorite()) {
+            val collectedBtn = Button(context).apply {
+                text = loc.getString(R.string.action_collected_done)
+                setTextColor(TEXT_MAIN)
+                background = rounded(Color.parseColor("#2E7D32"))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply { marginEnd = dp(8) }
+                setOnClickListener { callbacks.onOpenApp() }
+            }
+            actionRow.addView(collectedBtn)
+        }
+
         val stopBtn = Button(context).apply {
             text = "⏹ ${loc.getString(R.string.overlay_stop)}"
             setTextColor(TEXT_MAIN)
@@ -264,7 +281,6 @@ class JoystickOverlay(
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener { callbacks.onStop() }
         }
-        actionRow.addView(favoritesBtn)
         actionRow.addView(stopBtn)
         panel.addView(actionRow)
 
@@ -288,112 +304,6 @@ class JoystickOverlay(
         }
     }
 
-    private fun updateSpeedButtonText() {
-        speedBtn?.text = if (isRandomSpeed) {
-            loc.getString(R.string.route_speed_random_btn, randomSpeedMinKmh, randomSpeedMaxKmh)
-        } else {
-            "${speedKmh} km/h"
-        }
-    }
-
-    private var isRandomSpeed = false
-    private var randomSpeedMinKmh = 5
-    private var randomSpeedMaxKmh = 30
-
-    private fun showSpeedDialog() {
-        val presets = listOf(-1, 5, 10, 15, 30, 50, 80, 100)  // -1 = Random
-        val labels = presets.map {
-            if (it == -1) loc.getString(R.string.route_speed_random)
-            else loc.getString(R.string.route_speed_option, it)
-        }.toTypedArray()
-        val checked = if (isRandomSpeed) 0 else presets.indexOf(speedKmh).coerceAtLeast(0)
-        AlertDialog.Builder(loc)
-            .setTitle(R.string.dialog_route_speed_title)
-            .setSingleChoiceItems(labels, checked) { _, which ->
-                if (presets[which] == -1) {
-                    // Random speed - show min/max dialog
-                    showRandomSpeedRangeDialog()
-                } else {
-                    speedKmh = presets[which]
-                    isRandomSpeed = false
-                    updateSpeedButtonText()
-                }
-            }
-            .setNegativeButton(R.string.btn_cancel, null)
-            .show()
-    }
-
-    private var speedBtn: Button? = null
-
-    private fun showRandomSpeedRangeDialog() {
-        val view = LinearLayout(loc).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(16), dp(24), dp(8))
-        }
-        view.addView(TextView(loc).apply {
-            text = loc.getString(R.string.settings_random_speed_car)
-            textSize = 15f
-            setTextColor(loc.getColor(R.color.text_primary))
-            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
-        })
-        val minRow = LinearLayout(loc).apply { orientation = LinearLayout.HORIZONTAL }
-        val minInput = EditText(loc).apply {
-            setText(randomSpeedMinKmh.toString())
-            hint = loc.getString(R.string.settings_random_speed_min)
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setTextColor(loc.getColor(R.color.text_primary))
-            setHintTextColor(loc.getColor(R.color.text_secondary))
-        }
-        minRow.addView(TextView(loc).apply {
-            text = loc.getString(R.string.settings_random_speed_min)
-            textSize = 14f
-            setTextColor(loc.getColor(R.color.text_secondary))
-            setPadding(dp(12), 0, dp(12), 0)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        })
-        minRow.addView(minInput)
-        view.addView(minRow)
-        val maxRow = LinearLayout(loc).apply { orientation = LinearLayout.HORIZONTAL }
-        val maxInput = EditText(loc).apply {
-            setText(randomSpeedMaxKmh.toString())
-            hint = loc.getString(R.string.settings_random_speed_max)
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setTextColor(loc.getColor(R.color.text_primary))
-            setHintTextColor(loc.getColor(R.color.text_secondary))
-        }
-        maxRow.addView(TextView(loc).apply {
-            text = loc.getString(R.string.settings_random_speed_max)
-            textSize = 14f
-            setTextColor(loc.getColor(R.color.text_secondary))
-            setPadding(dp(12), 0, dp(12), 0)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        })
-        maxRow.addView(maxInput)
-        view.addView(maxRow)
-        AlertDialog.Builder(loc)
-            .setTitle(loc.getString(R.string.settings_random_speed_help_title))
-            .setView(view)
-            .setNegativeButton(R.string.btn_cancel, null)
-            .setPositiveButton(R.string.btn_save) { _, _ ->
-                val min = minInput.text.toString().toIntOrNull() ?: 5
-                val max = maxInput.text.toString().toIntOrNull() ?: 30
-                if (min < max) {
-                    randomSpeedMinKmh = min.coerceIn(1, 200)
-                    randomSpeedMaxKmh = max.coerceIn(1, 200)
-                    if (randomSpeedMinKmh >= randomSpeedMaxKmh) {
-                        randomSpeedMaxKmh = randomSpeedMinKmh + 5
-                    }
-                    isRandomSpeed = true
-                    updateSpeedButtonText()
-                } else {
-                    Toast.makeText(loc, R.string.toast_speed_range_invalid, Toast.LENGTH_SHORT).show()
-                }
-            }
-            .show()
-    }
-
     private fun rounded(color: Int): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = dp(12).toFloat()
@@ -412,24 +322,37 @@ class JoystickOverlay(
             setOnClickListener { onClick() }
         }
 
+    /** Check if current mock location matches any saved favorite place. */
+    private fun isCurrentSpotFavorite(): Boolean {
+        val status = MockLocationState.status
+        val favorites = MockLocationState.loadFavorites(context)
+        for (fav in favorites) {
+            if (sameCoordinate(status.latitude, status.longitude, fav.latitude, fav.longitude)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Coordinate comparison with ~1 meter tolerance (same as MockLocationState). */
+    private fun sameCoordinate(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Boolean {
+        return abs(lat1 - lat2) < 1e-5 && abs(lng1 - lng2) < 1e-5
+    }
+
     // ---- quick favorites ----
 
     private fun showFavorites() {
         val frame = root ?: return
-        clampToScreen(dp(280))
+        clampToScreen(dp(260))
         frame.removeAllViews()
         coordText = null
-
-        val showPostcardImage = MockLocationState.loadFavShowPostcardImage(context)
-        val showCategoryIcon = MockLocationState.loadFavShowCategoryIcon(context)
-        val spotIconMode = MockLocationState.loadFavSpotIconMode(context)
 
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = panelBackground()
             setPadding(dp(14), dp(10), dp(14), dp(14))
             elevation = dp(8).toFloat()
-            layoutParams = FrameLayout.LayoutParams(dp(280), FrameLayout.LayoutParams.WRAP_CONTENT)
+            layoutParams = FrameLayout.LayoutParams(dp(260), FrameLayout.LayoutParams.WRAP_CONTENT)
         }
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -444,7 +367,7 @@ class JoystickOverlay(
         panel.addView(header)
         attachDrag(header) { }
 
-        val favorites = MockLocationState.loadFavoritesWithRoutes(context)
+        val favorites = MockLocationState.loadFavorites(context)
         if (favorites.isEmpty()) {
             panel.addView(TextView(context).apply {
                 text = loc.getString(R.string.overlay_no_favorites)
@@ -454,335 +377,42 @@ class JoystickOverlay(
         } else {
             val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             for (fav in favorites) {
-                val card = findCard(fav)
-                val row = buildFavoriteRow(fav, card, showPostcardImage, showCategoryIcon, spotIconMode)
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    background = rounded(Color.parseColor("#1E293B"))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(8) }
+                    isClickable = true
+                    setOnClickListener {
+                        callbacks.onTeleport(fav)
+                        showCollapsed()
+                    }
+                }
+                row.addView(TextView(context).apply {
+                    text = "★ ${fav.name}"
+                    textSize = 15f
+                    setTextColor(TEXT_MAIN)
+                    maxLines = 1
+                })
+                row.addView(TextView(context).apply {
+                    text = "${MockLocationState.formatCoord(fav.latitude)}, " +
+                        MockLocationState.formatCoord(fav.longitude)
+                    textSize = 11f
+                    setTextColor(TEXT_DIM)
+                })
                 list.addView(row)
             }
             panel.addView(ScrollView(context).apply {
                 addView(list)
                 layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(280)
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(320)
                 )
             })
-
-            val nextFavBtn = Button(context).apply {
-                text = "⏭ ${loc.getString(R.string.overlay_next_favorite)}"
-                textSize = 13f
-                setTextColor(TEXT_MAIN)
-                background = rounded(Color.parseColor("#37474F"))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(44)
-                ).apply { topMargin = dp(10) }
-                setOnClickListener { teleportNextFavorite(favorites) }
-            }
-            panel.addView(nextFavBtn)
         }
         frame.addView(panel)
-    }
-
-    private fun findCard(fav: FavoritePlace): Postcard? {
-        val cards = PostcardsStore.cards ?: return null
-        return cards.firstOrNull { c ->
-            c.latitude != null && c.longitude != null &&
-            kotlin.math.abs(c.latitude!! - fav.latitude) < 1e-9 &&
-            kotlin.math.abs(c.longitude!! - fav.longitude) < 1e-9
-        }
-    }
-
-    private fun teleportNextFavorite(favorites: List<FavoritePlace>) {
-        if (favorites.size < 2) return
-        val currentLat = MockLocationState.status.latitude
-        val currentLng = MockLocationState.status.longitude
-        var foundCurrent = false
-        var nextFav: FavoritePlace? = null
-        for (fav in favorites) {
-            if (foundCurrent) {
-                nextFav = fav
-                break
-            }
-            if (kotlin.math.abs(fav.latitude - currentLat) < 1e-9 &&
-                kotlin.math.abs(fav.longitude - currentLng) < 1e-9
-            ) {
-                foundCurrent = true
-            }
-        }
-        if (nextFav == null) nextFav = favorites.first()
-        callbacks.onTeleport(nextFav)
-        showCollapsed()
-    }
-
-    private fun findCurrentPostcardCard(lat: Double, lng: Double): Postcard? {
-        val cards = PostcardsStore.cards ?: return null
-        return cards.firstOrNull { c ->
-            c.latitude != null && c.longitude != null &&
-            kotlin.math.abs(c.latitude!! - lat) < 1e-9 &&
-            kotlin.math.abs(c.longitude!! - lng) < 1e-9
-        }
-    }
-
-    private fun buildCurrentPostcardPreview(card: Postcard): FrameLayout {
-        val box = FrameLayout(context).apply {
-            setBackgroundResource(R.drawable.bg_thumb)
-            clipToOutline = true
-            layoutParams = LinearLayout.LayoutParams(dp(80), dp(80)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(6)
-                bottomMargin = dp(6)
-            }
-        }
-        val placeholder = ImageView(context).apply {
-            setImageResource(R.drawable.ic_pin)
-            setColorFilter(TEXT_DIM)
-            layoutParams = FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER)
-        }
-        box.addView(placeholder)
-        if (PostcardImages.url(card) != null) {
-            val key = PostcardImages.cacheKey(card)
-            val image = ImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-                visibility = View.GONE
-                tag = key
-            }
-            box.addView(image)
-            PostcardImages.cached(card)?.let {
-                image.setImageBitmap(it)
-                image.visibility = View.VISIBLE
-                placeholder.visibility = View.GONE
-            } ?: PostcardImages.load(card) { bitmap ->
-                if (image.tag == key) {
-                    image.setImageBitmap(bitmap)
-                    image.visibility = View.VISIBLE
-                    placeholder.visibility = View.GONE
-                }
-            }
-        }
-        return box
-    }
-
-    private fun buildFavoriteRow(
-        fav: FavoritePlace,
-        card: Postcard?,
-        showPostcardImage: Boolean,
-        showCategoryIcon: Boolean,
-        spotIconMode: Int
-    ): LinearLayout {
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(8), dp(10))
-            setBackgroundResource(R.drawable.bg_card)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dp(8)
-            }
-            isClickable = true
-            setOnClickListener {
-                callbacks.onTeleport(fav)
-                showCollapsed()
-            }
-        }
-        val info = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val top = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        // Category icon
-        if (showCategoryIcon && card != null) {
-            val topicIconView = when {
-                PostcardsActivity.topicDrawableFor(card.topic) != null -> {
-                    ImageView(context).apply {
-                        setImageResource(PostcardsActivity.topicDrawableFor(card.topic)!!)
-                        layoutParams = FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER)
-                    }
-                }
-                else -> {
-                    TextView(context).apply {
-                        text = PostcardsActivity.topicEmojiFor(card.topic)
-                        textSize = 12f
-                        includeFontPadding = false
-                        gravity = Gravity.CENTER
-                        layoutParams = FrameLayout.LayoutParams(
-                            FrameLayout.LayoutParams.WRAP_CONTENT,
-                            FrameLayout.LayoutParams.WRAP_CONTENT,
-                            Gravity.CENTER
-                        )
-                    }
-                }
-            }
-            val topicChip = FrameLayout(context).apply {
-                setBackgroundResource(R.drawable.bg_chip)
-                setPadding(dp(4), dp(4), dp(4), dp(4))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-                addView(topicIconView)
-            }
-            top.addView(topicChip)
-        }
-
-        // Spot icon
-        if (spotIconMode != 0 && card != null) {
-            val spotIconView = when (spotIconMode) {
-                1 -> {
-                    // Left with icon
-                    val spotIcon = when (card.spot) {
-                        "mushroom" -> emojiText("🍄")
-                        "flower" -> emojiText("🌸")
-                        "hidden" -> ImageView(context).apply {
-                            setImageResource(R.drawable.ic_detector)
-                            layoutParams = FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER)
-                        }
-                        else -> emojiText("❓")
-                    }
-                    val spotChip = FrameLayout(context).apply {
-                        setBackgroundResource(R.drawable.bg_chip)
-                        setPadding(dp(4), dp(4), dp(4), dp(4))
-                        layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.WRAP_CONTENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT
-                        ).apply { marginStart = dp(4) }
-                        addView(spotIcon)
-                    }
-                    spotChip
-                }
-                2 -> {
-                    // Background - show postcard image as background
-                    val box = FrameLayout(context).apply {
-                        setBackgroundResource(R.drawable.bg_thumb)
-                        clipToOutline = true
-                        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                            marginEnd = dp(10)
-                        }
-                    }
-                    val placeholder = ImageView(context).apply {
-                        setImageResource(R.drawable.ic_pin)
-                        setColorFilter(Color.parseColor("#B0BEC5"))
-                        layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
-                    }
-                    box.addView(placeholder)
-                    if (card.img != null) {
-                        val key = PostcardImages.cacheKey(card)
-                        val image = ImageView(context).apply {
-                            scaleType = ImageView.ScaleType.CENTER_CROP
-                            layoutParams = FrameLayout.LayoutParams(
-                                FrameLayout.LayoutParams.MATCH_PARENT,
-                                FrameLayout.LayoutParams.MATCH_PARENT
-                            )
-                            visibility = View.GONE
-                            tag = key
-                        }
-                        box.addView(image)
-                        PostcardImages.cached(card)?.let {
-                            image.setImageBitmap(it)
-                            image.visibility = View.VISIBLE
-                            placeholder.visibility = View.GONE
-                        }
-                    }
-                    box
-                }
-                else -> null
-            }
-            spotIconView?.let { top.addView(it) }
-        }
-
-        val name = TextView(context).apply {
-            text = fav.name
-            textSize = 15f
-            setTextColor(TEXT_MAIN)
-            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (showCategoryIcon || spotIconMode != 0) marginStart = dp(6)
-            }
-        }
-        top.addView(name)
-
-        val coord = TextView(context).apply {
-            text = "${MockLocationState.formatCoord(fav.latitude)}, " +
-                MockLocationState.formatCoord(fav.longitude)
-            textSize = 12f
-            setTextColor(TEXT_DIM)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(2)
-            }
-        }
-        info.addView(top)
-        info.addView(coord)
-
-        if (showPostcardImage && card != null) {
-            row.addView(buildThumbnail(card))
-        }
-        row.addView(info)
-
-        return row
-    }
-
-    private fun buildThumbnail(card: Postcard): FrameLayout {
-        val box = FrameLayout(context).apply {
-            setBackgroundResource(R.drawable.bg_thumb)
-            clipToOutline = true
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                marginEnd = dp(10)
-            }
-        }
-        val placeholder = ImageView(context).apply {
-            setImageResource(R.drawable.ic_pin)
-            setColorFilter(Color.parseColor("#B0BEC5"))
-            layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
-        }
-        box.addView(placeholder)
-        if (PostcardImages.url(card) != null) {
-            val key = PostcardImages.cacheKey(card)
-            val image = ImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-                visibility = View.GONE
-                tag = key
-            }
-            box.addView(image)
-            PostcardImages.cached(card)?.let {
-                image.setImageBitmap(it)
-                image.visibility = View.VISIBLE
-                placeholder.visibility = View.GONE
-            } ?: PostcardImages.load(card) { bitmap ->
-                if (image.tag == key) {
-                    image.setImageBitmap(bitmap)
-                    image.visibility = View.VISIBLE
-                    placeholder.visibility = View.GONE
-                }
-            }
-        }
-        return box
-    }
-
-    private fun emojiText(emoji: String): TextView = TextView(context).apply {
-        text = emoji
-        textSize = 12f
-        includeFontPadding = false
-        gravity = Gravity.CENTER
-        layoutParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.CENTER
-        )
     }
 
     // ---- dragging the overlay window ----

@@ -76,13 +76,6 @@
     <string name="menu_category">Category</string>
     <string name="menu_source">Source</string>
     <string name="menu_spot">Spot</string>
-    <string name="menu_favorite_section">⭐ Favorite</string>
-    <string name="label_not_interested">Not interested</string>
-    <string name="label_others">Others</string>
-    <string name="action_not_interested">🚫 Not interested</string>
-    <string name="action_undo_not_interested">Undo not interested</string>
-    <string name="toast_not_interested">🚫 Not interested — drag again or undo to bring it back</string>
-    <string name="toast_undo_not_interested">Brought back</string>
     <string name="menu_timezone">🕐 Timezone</string>
     <string name="menu_order">Order</string>
     <string name="menu_columns">Columns</string>
@@ -245,7 +238,6 @@
     <string name="overlay_stop">Stop</string>
     <string name="overlay_open_app">Open app</string>
     <string name="overlay_no_favorites">No favorites yet — star a postcard or save a place first.</string>
-    <string name="overlay_next_favorite">Next favorite</string>
     <string name="overlay_permission_title">🕹 Floating joystick</string>
     <string name="overlay_permission_message">Allow drawing over other apps to get the floating blue joystick button while mocking — drag to walk in any direction, jump to favorites, or stop without reopening the app. Mocking works without it too.</string>
 <string name="overlay_permission_open">Allow</string>

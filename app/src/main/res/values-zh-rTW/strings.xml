@@ -76,13 +76,6 @@
     <string name="menu_category">類別</string>
     <string name="menu_source">來源</string>
     <string name="menu_spot">地點</string>
-    <string name="menu_favorite_section">⭐ 收藏</string>
-    <string name="label_not_interested">沒興趣</string>
-    <string name="label_others">其他</string>
-    <string name="action_not_interested">🚫 沒興趣</string>
-    <string name="action_undo_not_interested">取消沒興趣</string>
-    <string name="toast_not_interested">🚫 沒興趣 — 再拖一次或取消即可移回</string>
-    <string name="toast_undo_not_interested">已移回</string>
     <string name="menu_timezone">🕐 時區</string>
     <string name="menu_order">排序</string>
     <string name="menu_columns">欄數</string>
@@ -245,7 +238,6 @@
     <string name="overlay_stop">停止</string>
     <string name="overlay_open_app">開啟 App</string>
     <string name="overlay_no_favorites">未有收藏 — 先收藏明信片或儲存地點。</string>
-    <string name="overlay_next_favorite">下一個收藏</string>
     <string name="overlay_permission_title">🕹 浮動搖桿</string>
     <string name="overlay_permission_message">允許顯示在其他 App 上層，模擬時會有藍色浮動搖桿按鈕 — 拖動方向行走、快速跳去收藏、或直接停止，唔使開返 App。唔允許都照常模擬。</string>
     <string name="overlay_permission_open">允許</string>

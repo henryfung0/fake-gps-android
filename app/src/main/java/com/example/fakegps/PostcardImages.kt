@@ -18,7 +18,7 @@ object PostcardImages {
         if (!img.isNullOrEmpty()) {
             return if (img.startsWith("http")) img else BASE + img
         }
-        if (card.sheet >= 0) return "$BASE/sheets/sheet${card.sheet}.webp"
+        if (card.sheet >= 0) return "$BASE/sheet${card.sheet}.webp"
         return null
     }
 
@@ -49,6 +49,9 @@ object PostcardImages {
 
     private fun fetchBitmap(url: String, card: Postcard): Bitmap? {
         val urls = mutableListOf(url)
+        if (card.img.isNullOrEmpty() && card.sheet >= 0) {
+            urls.add("$BASE/sheets/sheet${card.sheet}.webp")
+        }
         for (candidate in urls) {
             try {
                 val conn = URL(candidate).openConnection() as HttpURLConnection

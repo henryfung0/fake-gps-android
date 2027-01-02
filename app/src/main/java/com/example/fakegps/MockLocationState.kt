@@ -238,58 +238,6 @@ object MockLocationState {
             .apply()
     }
 
-    /** Load favorites including saved routes as favorite entries */
-    fun loadFavoritesWithRoutes(context: Context): MutableList<FavoritePlace> {
-        val favorites = loadFavorites(context)
-        val savedRoutes = loadSavedRoutes(context)
-        for (route in savedRoutes) {
-            if (route.points.isNotEmpty()) {
-                val firstPoint = route.points.first()
-                val routeName = if (route.name.isNotEmpty()) route.name else "Route ${route.points.size} pts"
-                favorites.add(FavoritePlace("🛣 $routeName", firstPoint.latitude, firstPoint.longitude))
-            }
-        }
-        return favorites
-    }
-
-    fun loadFavShowPostcardImage(context: Context): Boolean {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_FAV_SHOW_POSTCARD_IMAGE, true)
-    }
-
-    fun saveFavShowPostcardImage(context: Context, show: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_FAV_SHOW_POSTCARD_IMAGE, show)
-            .apply()
-    }
-
-    fun loadFavShowCategoryIcon(context: Context): Boolean {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_FAV_SHOW_CATEGORY_ICON, true)
-    }
-
-    fun saveFavShowCategoryIcon(context: Context, show: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_FAV_SHOW_CATEGORY_ICON, show)
-            .apply()
-    }
-
-    /** 0 = none, 1 = left, 2 = background (Settings Favorite sub-tab). */
-    fun loadFavSpotIconMode(context: Context): Int {
-        val mode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getInt(KEY_FAV_SPOT_ICON_MODE, 1)
-        return if (mode in 0..2) mode else 1
-    }
-
-    fun saveFavSpotIconMode(context: Context, mode: Int) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_FAV_SPOT_ICON_MODE, mode.coerceIn(0, 2))
-            .apply()
-    }
-
     fun loadSavedRoutes(context: Context): MutableList<SavedRoute> =
         loadRouteList(context, KEY_SAVED_ROUTES)
 
@@ -458,6 +406,44 @@ object MockLocationState {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putInt(key, kmh)
+            .apply()
+    }
+
+    // Favorite page settings
+    fun loadFavShowPostcardImage(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_FAV_SHOW_POSTCARD_IMAGE, DEFAULT_FAV_SHOW_POSTCARD_IMAGE)
+    }
+
+    fun saveFavShowPostcardImage(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_FAV_SHOW_POSTCARD_IMAGE, enabled)
+            .apply()
+    }
+
+    fun loadFavShowCategoryIcon(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_FAV_SHOW_CATEGORY_ICON, DEFAULT_FAV_SHOW_CATEGORY_ICON)
+    }
+
+    fun saveFavShowCategoryIcon(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_FAV_SHOW_CATEGORY_ICON, enabled)
+            .apply()
+    }
+
+    fun loadFavSpotIconMode(context: Context): Int {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_FAV_SPOT_ICON_MODE, DEFAULT_FAV_SPOT_ICON_MODE)
+    }
+
+    fun saveFavSpotIconMode(context: Context, mode: Int) {
+        if (mode !in 0..2) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_FAV_SPOT_ICON_MODE, mode)
             .apply()
     }
 
