@@ -3,4 +3,7 @@
     <cache-path
         name="update"
         path="update/" />
+    <cache-path
+        name="logs"
+        path="logs/" />
 </paths>

@@ -25,11 +25,13 @@ object AppLog {
             }
         } catch (e: Exception) {
             Log.e(DEFAULT_TAG, "Sentry init failed", e)
+            LogCollector.append("E", DEFAULT_TAG, "Sentry init failed", e)
         }
     }
 
     fun info(message: String, tag: String = DEFAULT_TAG) {
         Log.i(tag, message)
+        LogCollector.append("I", tag, message, null)
         if (Sentry.isEnabled()) {
             Sentry.addBreadcrumb(message, tag)
         }
@@ -37,6 +39,7 @@ object AppLog {
 
     fun warn(message: String, throwable: Throwable? = null, tag: String = DEFAULT_TAG) {
         Log.w(tag, message, throwable)
+        LogCollector.append("W", tag, message, throwable)
         if (!Sentry.isEnabled()) return
         if (throwable != null) {
             Sentry.captureException(throwable) { scope ->
@@ -52,6 +55,7 @@ object AppLog {
 
     fun error(message: String, throwable: Throwable? = null, tag: String = DEFAULT_TAG) {
         Log.e(tag, message, throwable)
+        LogCollector.append("E", tag, message, throwable)
         if (!Sentry.isEnabled()) return
         if (throwable != null) {
             Sentry.captureException(throwable) { scope ->

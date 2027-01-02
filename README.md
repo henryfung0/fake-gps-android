@@ -121,3 +121,19 @@ Two standard profiles are served at the same time
 Caveat: iOS officially only trusts MFi-certified GPS accessories for the
 system location, so whether a given iOS version adopts this broadcast is
 not guaranteed — this branch is for testing on a real iPhone.
+
+
+## User log collection / share
+
+Settings → General → **🧾 Logs → Share logs**. The app keeps a small
+rotating log in its private storage (`LogCollector.kt`, ~1 MB max):
+every `AppLog` info/warn/error, uncaught crashes, mock start/stop and
+Bluetooth GPS events (advertising, BLE connect/subscribe, SPP client).
+Nothing is uploaded automatically.
+
+Sharing builds one text report — device/app/Android version, mock +
+Bluetooth GPS state, permission states, the collected log, and this app
+process's own logcat tail — and opens the Android share sheet so the
+user can send it (WhatsApp, email, Drive…) for support. Tokens/secrets
+and email addresses are scrubbed; coordinates are kept, so check the
+file before sharing. **Clear logs** wipes the on-device log.

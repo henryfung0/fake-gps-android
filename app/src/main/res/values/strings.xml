@@ -348,4 +348,14 @@
     <string name="settings_bt_gps_status_error">Status: %1$s</string>
     <string name="bt_gps_channel_name">Bluetooth GPS Service</string>
     <string name="bt_gps_notification_title">Bluetooth GPS broadcasting (FakeGPS)</string>
+    <!-- User log collection / share -->
+    <string name="settings_logs">🧾 Logs</string>
+    <string name="settings_logs_help">The app keeps a small log on this phone only (errors, crashes, Bluetooth GPS events). Nothing is uploaded automatically. If something goes wrong, tap Share logs and send the file to Henry. The log may contain coordinates — check it before sharing.\n\nApp 只會喺呢部手機保存少量日誌（錯誤、crash、藍牙 GPS 事件），唔會自動上傳。出問題時撳「分享日誌」send 個檔案俾 Henry。日誌可能包含座標，分享前請先檢查。</string>
+    <string name="settings_logs_share">Share logs</string>
+    <string name="settings_logs_clear">Clear logs</string>
+    <string name="settings_logs_size">Collected log: %1$s KB</string>
+    <string name="settings_logs_share_title">Share Fake GPS logs</string>
+    <string name="settings_logs_share_subject">Fake GPS logs v%1$s</string>
+    <string name="settings_logs_failed">Could not build the log file</string>
+    <string name="settings_logs_cleared">Logs cleared</string>
 </resources>

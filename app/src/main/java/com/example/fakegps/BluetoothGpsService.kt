@@ -191,6 +191,7 @@ class BluetoothGpsService : Service() {
         adapter = manager?.adapter
         val bt = adapter
         if (bt == null || !bt.isEnabled) {
+            AppLog.warn("Bluetooth GPS start failed: Bluetooth is off", tag = TAG)
             BluetoothGpsState.lastError = "Bluetooth is off"
             BluetoothGpsState.running = false
             BluetoothGpsState.notifyChanged()
@@ -202,6 +203,7 @@ class BluetoothGpsService : Service() {
         startSppServer(bt)
         BluetoothGpsState.running = true
         BluetoothGpsState.notifyChanged()
+        AppLog.info("Bluetooth GPS broadcasting started as $DEVICE_NAME", tag = TAG)
         handler.post(tickRunnable)
     }
 
@@ -260,10 +262,12 @@ class BluetoothGpsService : Service() {
 
     private val advertiseCallback = object : AdvertiseCallback() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings?) {
+            AppLog.info("BLE advertising started (LNS 0x1819)", tag = TAG)
             BluetoothGpsState.bleAdvertising = true
             BluetoothGpsState.notifyChanged()
         }
         override fun onStartFailure(errorCode: Int) {
+            AppLog.error("BLE advertising failed, errorCode=$errorCode", tag = TAG)
             BluetoothGpsState.bleAdvertising = false
             BluetoothGpsState.lastError = "BLE advertise failed ($errorCode)"
             BluetoothGpsState.notifyChanged()
@@ -387,7 +391,9 @@ class BluetoothGpsService : Service() {
             if (device == null) return
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 connectedDevices[device.address] = device
+                AppLog.info("BLE device connected: ${device.address}", tag = TAG)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                AppLog.info("BLE device disconnected: ${device.address}", tag = TAG)
                 connectedDevices.remove(device.address)
                 subscriptions.remove(device.address)
                 mtuByDevice.remove(device.address)
@@ -410,6 +416,9 @@ class BluetoothGpsService : Service() {
                 val set = subscriptions.getOrPut(device.address) { mutableSetOf() }
                 if (charUuid != null) {
                     if (enabled) set.add(charUuid) else set.remove(charUuid)
+                    AppLog.info(
+                        "BLE ${if (enabled) "subscribed" else "unsubscribed"} " +
+                            "$charUuid by ${device.address}", tag = TAG)
                 }
                 // Push one fix immediately so the iPhone does not wait a second.
                 handler.post { try { tick() } catch (_: Exception) {} }
@@ -546,6 +555,11 @@ class BluetoothGpsService : Service() {
                 BluetoothGpsState.lastError = "SPP listen failed: ${e.message}"
             }
             sppServerSocket = serverSocket
+            if (serverSocket != null) {
+                AppLog.info("Classic Bluetooth SPP NMEA server listening", tag = TAG)
+            } else {
+                AppLog.error("Classic Bluetooth SPP server failed to listen", tag = TAG)
+            }
             BluetoothGpsState.sppListening = serverSocket != null
             BluetoothGpsState.notifyChanged()
             while (!destroyed && serverSocket != null) {
@@ -559,6 +573,9 @@ class BluetoothGpsService : Service() {
                 } catch (_: Exception) {}
                 sppClientSocket = client
                 sppOut = try { client.outputStream } catch (_: Exception) { null }
+                AppLog.info(
+                    "Classic Bluetooth SPP client connected: " +
+                        "${client.remoteDevice?.address}", tag = TAG)
                 publishConnectedNames()
                 // Keep accepting: a reconnect replaces the old client.
             }

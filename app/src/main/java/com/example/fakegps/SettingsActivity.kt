@@ -106,6 +106,7 @@ class SettingsActivity : Activity() {
     private lateinit var favSpotIconModeRadios: Array<RadioButton>
     private lateinit var btGpsCheck: CheckBox
     private lateinit var btGpsStatusLabel: TextView
+    private lateinit var logsSizeLabel: TextView
     private val btGpsListener: () -> Unit = { runOnUiThread { refreshBtGpsStatus() } }
     private lateinit var langLabel: TextView
     private lateinit var googleLabel: TextView
@@ -431,6 +432,111 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(6), 0, 0)
         })
         refreshBtGpsStatus()
+
+        // User log collection: on-device log the user can share for support.
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_logs)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(28) }
+        })
+        logsSizeLabel = TextView(this).apply {
+            textSize = 13f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(6), 0, 0)
+        }
+        content.addView(logsSizeLabel)
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_logs_help)
+            textSize = 13f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(6), 0, 0)
+        })
+        val logsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        }
+        logsRow.addView(Button(this).apply {
+            text = getString(R.string.settings_logs_share)
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+            styleButton(this, primary = true)
+            setOnClickListener { shareLogs() }
+        })
+        logsRow.addView(Button(this).apply {
+            text = getString(R.string.settings_logs_clear)
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+                .apply { marginStart = dp(8) }
+            styleButton(this)
+            setOnClickListener {
+                LogCollector.clear()
+                refreshLogsSize()
+                Toast.makeText(
+                    this@SettingsActivity,
+                    getString(R.string.settings_logs_cleared),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        })
+        content.addView(logsRow)
+        refreshLogsSize()
+    }
+
+    private fun refreshLogsSize() {
+        if (!::logsSizeLabel.isInitialized) return
+        logsSizeLabel.text = getString(
+            R.string.settings_logs_size,
+            (LogCollector.logSizeBytes() / 1024).toString()
+        )
+    }
+
+    private fun shareLogs() {
+        // Building the report reads logcat: do it off the UI thread.
+        Thread {
+            val file = LogCollector.buildReportFile(this)
+            runOnUiThread {
+                refreshLogsSize()
+                if (file == null) {
+                    Toast.makeText(
+                        this, getString(R.string.settings_logs_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@runOnUiThread
+                }
+                try {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        this, "$packageName.fileprovider", file
+                    )
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(
+                            Intent.EXTRA_SUBJECT,
+                            getString(
+                                R.string.settings_logs_share_subject,
+                                BuildConfig.VERSION_NAME
+                            )
+                        )
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(
+                        Intent.createChooser(
+                            send, getString(R.string.settings_logs_share_title)
+                        )
+                    )
+                } catch (e: Exception) {
+                    AppLog.warn("Share logs failed", e, tag = TAG)
+                    Toast.makeText(
+                        this, getString(R.string.settings_logs_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }.start()
     }
 
     private fun onBtGpsToggled(checked: Boolean) {
@@ -1795,6 +1901,7 @@ class SettingsActivity : Activity() {
 
     private fun refresh() {
         refreshBtGpsStatus()
+        refreshLogsSize()
         // General
         val lang = currentLang()
         for ((code, b) in langButtons) styleButton(b, primary = code == lang)
