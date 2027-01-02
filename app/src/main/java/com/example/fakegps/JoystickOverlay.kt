@@ -420,12 +420,16 @@ class JoystickOverlay(
             })
         }
 
-        val openApp = TextView(context).apply {
+        // Open app: same full-width rounded-button background as
+        // Favorites/Collected/Next/Stop so all button edges align.
+        val openApp = Button(context).apply {
             text = loc.getString(R.string.overlay_open_app)
-            textSize = 12f
-            setTextColor(TEXT_DIM)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, 0)
+            setTextColor(TEXT_MAIN)
+            background = rounded(Color.parseColor("#37474F"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
             setOnClickListener { callbacks.onOpenApp() }
         }
         if (show("open_app")) panel.addView(openApp)
