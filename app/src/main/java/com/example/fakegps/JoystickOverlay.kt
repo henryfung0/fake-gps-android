@@ -1,0 +1,515 @@
+package com.example.fakegps
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.provider.Settings
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import kotlin.math.hypot
+import kotlin.math.min
+
+/**
+ * GPS-Joystick-style floating control shown over other apps while mocking:
+ * a blue round button that expands into a joystick pad (drag to walk in any
+ * direction), speed chips, quick favorites and Stop.
+ */
+class JoystickOverlay(
+    private val context: Context,
+    private val callbacks: Callbacks
+) {
+    interface Callbacks {
+        /** x = east, y = north, magnitude 0..1. (0,0) means released. */
+        fun onJoystick(x: Double, y: Double, speedMps: Double)
+        fun onTeleport(favorite: FavoritePlace)
+        fun onStop()
+        fun onOpenApp()
+    }
+
+    companion object {
+        private val BLUE = Color.parseColor("#1E88E5")
+        private val BLUE_DARK = Color.parseColor("#1565C0")
+        private val PANEL_BG = Color.parseColor("#E60F172A")
+        private val TEXT_MAIN = Color.WHITE
+        private val TEXT_DIM = Color.parseColor("#B0BEC5")
+        private val SPEED_KMH = listOf(6, 12, 25, 50)
+
+        fun canShow(context: Context): Boolean =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
+    }
+
+    private val windowManager =
+        context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val loc: Context = Loc.wrap(context)
+
+    private var root: FrameLayout? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var coordText: TextView? = null
+    private var speedKmh: Int = SPEED_KMH.first()
+    private var expanded = false
+
+    val isShowing: Boolean get() = root != null
+
+    private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
+
+    fun show() {
+        if (root != null || !canShow(context)) return
+        val frame = FrameLayout(context)
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(16)
+            y = dp(180)
+        }
+        root = frame
+        params = lp
+        showCollapsed()
+        try {
+            windowManager.addView(frame, lp)
+        } catch (e: Exception) {
+            AppLog.warn("Joystick overlay addView failed", e, tag = "JoystickOverlay")
+            root = null
+            params = null
+        }
+    }
+
+    fun hide() {
+        val frame = root ?: return
+        callbacks.onJoystick(0.0, 0.0, speedKmh / 3.6)
+        try {
+            windowManager.removeView(frame)
+        } catch (_: Exception) {
+        }
+        root = null
+        params = null
+        coordText = null
+        expanded = false
+    }
+
+    fun setCoordinate(lat: Double, lng: Double) {
+        // Called from the mock worker thread while steering.
+        val text = "${MockLocationState.formatCoord(lat)}, ${MockLocationState.formatCoord(lng)}"
+        coordText?.post { coordText?.text = text }
+    }
+
+    // ---- collapsed blue button ----
+
+    private fun showCollapsed() {
+        val frame = root ?: return
+        expanded = false
+        coordText = null
+        frame.removeAllViews()
+        val button = TextView(context).apply {
+            text = "🕹"
+            textSize = 26f
+            gravity = Gravity.CENTER
+            setTextColor(TEXT_MAIN)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(BLUE)
+                setStroke(dp(2), BLUE_DARK)
+            }
+            elevation = dp(6).toFloat()
+            contentDescription = loc.getString(R.string.overlay_title)
+        }
+        frame.addView(
+            button,
+            FrameLayout.LayoutParams(dp(58), dp(58))
+        )
+        attachDrag(button) { showPanel() }
+    }
+
+    // ---- expanded joystick panel ----
+
+    private fun showPanel() {
+        val frame = root ?: return
+        expanded = true
+        clampToScreen(dp(250))
+        frame.removeAllViews()
+        frame.addView(buildPanel())
+    }
+
+    private fun clampToScreen(panelWidth: Int) {
+        val lp = params ?: return
+        val screenWidth = context.resources.displayMetrics.widthPixels
+        lp.x = lp.x.coerceIn(0, maxOf(0, screenWidth - panelWidth))
+        lp.y = lp.y.coerceAtLeast(0)
+        root?.let {
+            try {
+                windowManager.updateViewLayout(it, lp)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun panelBackground(): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(18).toFloat()
+        setColor(PANEL_BG)
+        setStroke(dp(1), BLUE_DARK)
+    }
+
+    private fun buildPanel(): LinearLayout {
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = panelBackground()
+            setPadding(dp(14), dp(10), dp(14), dp(14))
+            elevation = dp(8).toFloat()
+        }
+
+        // Header: drag handle + minimize
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val title = TextView(context).apply {
+            text = "🕹 ${loc.getString(R.string.overlay_title)}"
+            textSize = 16f
+            setTextColor(TEXT_MAIN)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val minimize = smallButton("—") { showCollapsed() }
+        header.addView(title)
+        header.addView(minimize)
+        panel.addView(header)
+        attachDrag(header) { /* tap on header does nothing */ }
+
+        val coords = TextView(context).apply {
+            textSize = 12f
+            setTextColor(TEXT_DIM)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(6))
+        }
+        coordText = coords
+        val status = MockLocationState.status
+        setCoordinate(status.latitude, status.longitude)
+        panel.addView(coords)
+
+        val joystick = JoystickView(context) { x, y ->
+            callbacks.onJoystick(x, y, speedKmh / 3.6)
+        }
+        panel.addView(
+            joystick,
+            LinearLayout.LayoutParams(dp(190), dp(190)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+        )
+
+        // Speed chips
+        val speedRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        val chips = mutableListOf<Button>()
+        for (kmh in SPEED_KMH) {
+            val chip = Button(context).apply {
+                text = "$kmh km/h"
+                textSize = 12f
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(6) }
+            }
+            chip.setOnClickListener {
+                speedKmh = kmh
+                styleChips(chips)
+            }
+            chips.add(chip)
+            speedRow.addView(chip)
+        }
+        styleChips(chips)
+        panel.addView(speedRow)
+
+        // Favorites / Stop
+        val actionRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val favoritesBtn = Button(context).apply {
+            text = "★ ${loc.getString(R.string.overlay_favorites)}"
+            setTextColor(TEXT_MAIN)
+            background = rounded(BLUE)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginEnd = dp(8) }
+            setOnClickListener { showFavorites() }
+        }
+        val stopBtn = Button(context).apply {
+            text = "⏹ ${loc.getString(R.string.overlay_stop)}"
+            setTextColor(TEXT_MAIN)
+            background = rounded(Color.parseColor("#C62828"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener { callbacks.onStop() }
+        }
+        actionRow.addView(favoritesBtn)
+        actionRow.addView(stopBtn)
+        panel.addView(actionRow)
+
+        val openApp = TextView(context).apply {
+            text = loc.getString(R.string.overlay_open_app)
+            textSize = 12f
+            setTextColor(TEXT_DIM)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+            setOnClickListener { callbacks.onOpenApp() }
+        }
+        panel.addView(openApp)
+        return panel
+    }
+
+    private fun styleChips(chips: List<Button>) {
+        for ((index, chip) in chips.withIndex()) {
+            val selected = SPEED_KMH[index] == speedKmh
+            chip.background = rounded(if (selected) BLUE else Color.parseColor("#37474F"))
+            chip.setTextColor(TEXT_MAIN)
+        }
+    }
+
+    private fun rounded(color: Int): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(12).toFloat()
+        setColor(color)
+    }
+
+    private fun smallButton(label: String, onClick: () -> Unit): Button =
+        Button(context).apply {
+            text = label
+            textSize = 14f
+            minWidth = 0
+            minimumWidth = 0
+            setTextColor(TEXT_MAIN)
+            background = rounded(Color.parseColor("#37474F"))
+            setPadding(dp(12), dp(2), dp(12), dp(2))
+            setOnClickListener { onClick() }
+        }
+
+    // ---- quick favorites ----
+
+    private fun showFavorites() {
+        val frame = root ?: return
+        clampToScreen(dp(260))
+        frame.removeAllViews()
+        coordText = null
+
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = panelBackground()
+            setPadding(dp(14), dp(10), dp(14), dp(14))
+            elevation = dp(8).toFloat()
+            layoutParams = FrameLayout.LayoutParams(dp(260), FrameLayout.LayoutParams.WRAP_CONTENT)
+        }
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(smallButton("‹") { showPanel() })
+        header.addView(TextView(context).apply {
+            text = " ★ ${loc.getString(R.string.overlay_favorites)}"
+            textSize = 16f
+            setTextColor(TEXT_MAIN)
+        })
+        panel.addView(header)
+        attachDrag(header) { }
+
+        val favorites = MockLocationState.loadFavorites(context)
+        if (favorites.isEmpty()) {
+            panel.addView(TextView(context).apply {
+                text = loc.getString(R.string.overlay_no_favorites)
+                setTextColor(TEXT_DIM)
+                setPadding(0, dp(12), 0, dp(4))
+            })
+        } else {
+            val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            for (fav in favorites) {
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    background = rounded(Color.parseColor("#1E293B"))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(8) }
+                    isClickable = true
+                    setOnClickListener {
+                        callbacks.onTeleport(fav)
+                        showCollapsed()
+                    }
+                }
+                row.addView(TextView(context).apply {
+                    text = "★ ${fav.name}"
+                    textSize = 15f
+                    setTextColor(TEXT_MAIN)
+                    maxLines = 1
+                })
+                row.addView(TextView(context).apply {
+                    text = "${MockLocationState.formatCoord(fav.latitude)}, " +
+                        MockLocationState.formatCoord(fav.longitude)
+                    textSize = 11f
+                    setTextColor(TEXT_DIM)
+                })
+                list.addView(row)
+            }
+            panel.addView(ScrollView(context).apply {
+                addView(list)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(320)
+                )
+            })
+        }
+        frame.addView(panel)
+    }
+
+    // ---- dragging the overlay window ----
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachDrag(view: View, onTap: () -> Unit) {
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var moved = false
+        view.setOnTouchListener { _, event ->
+            val lp = params ?: return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    startX = lp.x
+                    startY = lp.y
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    if (hypot(dx, dy) > dp(8)) moved = true
+                    if (moved) {
+                        lp.x = startX + dx.toInt()
+                        lp.y = startY + dy.toInt()
+                        root?.let {
+                            try {
+                                windowManager.updateViewLayout(it, lp)
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) onTap()
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    /** Circular joystick pad: drag the blue knob, release to stop moving. */
+    private class JoystickView(
+        context: Context,
+        private val onVector: (x: Double, y: Double) -> Unit
+    ) : View(context) {
+        private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#263238")
+            style = Paint.Style.FILL
+        }
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = JoystickOverlay.BLUE
+            style = Paint.Style.STROKE
+            strokeWidth = 3f * context.resources.displayMetrics.density
+        }
+        private val knobPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = JoystickOverlay.BLUE
+            style = Paint.Style.FILL
+        }
+        private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#90CAF9")
+            textAlign = Paint.Align.CENTER
+            textSize = 16f * context.resources.displayMetrics.density
+        }
+
+        private var knobDx = 0f
+        private var knobDy = 0f
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            val radius = min(width, height) / 2f - ringPaint.strokeWidth
+            canvas.drawCircle(cx, cy, radius, basePaint)
+            canvas.drawCircle(cx, cy, radius, ringPaint)
+            val arrowOffset = radius * 0.78f
+            val baseline = arrowPaint.textSize / 3f
+            canvas.drawText("▲", cx, cy - arrowOffset + baseline, arrowPaint)
+            canvas.drawText("▼", cx, cy + arrowOffset + baseline, arrowPaint)
+            canvas.drawText("◀", cx - arrowOffset, cy + baseline, arrowPaint)
+            canvas.drawText("▶", cx + arrowOffset, cy + baseline, arrowPaint)
+            canvas.drawCircle(cx + knobDx, cy + knobDy, radius * 0.34f, knobPaint)
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val cx = width / 2f
+            val cy = height / 2f
+            val maxOffset = min(width, height) / 2f * 0.62f
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    var dx = event.x - cx
+                    var dy = event.y - cy
+                    val dist = hypot(dx, dy)
+                    if (dist > maxOffset && dist > 0f) {
+                        dx *= maxOffset / dist
+                        dy *= maxOffset / dist
+                    }
+                    knobDx = dx
+                    knobDy = dy
+                    val deadZone = maxOffset * 0.12f
+                    if (hypot(dx, dy) < deadZone) {
+                        onVector(0.0, 0.0)
+                    } else {
+                        // Screen y grows downward; north is up.
+                        onVector(
+                            (dx / maxOffset).toDouble().coerceIn(-1.0, 1.0),
+                            (-dy / maxOffset).toDouble().coerceIn(-1.0, 1.0)
+                        )
+                    }
+                    invalidate()
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    knobDx = 0f
+                    knobDy = 0f
+                    onVector(0.0, 0.0)
+                    invalidate()
+                    return true
+                }
+            }
+            return super.onTouchEvent(event)
+        }
+    }
+}

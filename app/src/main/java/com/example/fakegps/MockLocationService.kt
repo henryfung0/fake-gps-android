@@ -36,6 +36,7 @@ class MockLocationService : Service() {
         const val ACTION_START_ROUTE = "com.example.fakegps.ACTION_START_ROUTE"
         const val ACTION_UPDATE = "com.example.fakegps.ACTION_UPDATE"
         const val ACTION_STOP = "com.example.fakegps.ACTION_STOP"
+        const val ACTION_SHOW_OVERLAY = "com.example.fakegps.ACTION_SHOW_OVERLAY"
 
         const val EXTRA_LAT = "extra_lat"
         const val EXTRA_LNG = "extra_lng"
@@ -49,6 +50,7 @@ class MockLocationService : Service() {
         private const val CHANNEL_ID = "mock_location_channel"
         private const val NOTIFICATION_ID = 1001
         private const val UPDATE_INTERVAL_MS = 1000L
+        private const val JOYSTICK_INTERVAL_MS = 250L
         private const val DEFAULT_ACCURACY_METERS = 3.0f
         private const val DEFAULT_ALTITUDE_METERS = 15.0
         private const val FLP_PROVIDER_NAME = "fused"
@@ -86,6 +88,14 @@ class MockLocationService : Service() {
                 putExtra(EXTRA_LAT, lat)
                 putExtra(EXTRA_LNG, lng)
                 putExtra(EXTRA_JITTER, jitter)
+            }
+            context.startService(intent)
+        }
+
+        /** Show the floating joystick if mocking is running and overlay permission is granted. */
+        fun showOverlay(context: Context) {
+            val intent = Intent(context, MockLocationService::class.java).apply {
+                action = ACTION_SHOW_OVERLAY
             }
             context.startService(intent)
         }
@@ -198,12 +208,31 @@ class MockLocationService : Service() {
     @Volatile
     private var currentBearingDeg: Float = 0f
 
+    private var overlay: JoystickOverlay? = null
+
+    @Volatile
+    private var joyX: Double = 0.0
+
+    @Volatile
+    private var joyY: Double = 0.0
+
+    @Volatile
+    private var joySpeedMps: Double = 0.0
+
+    @Volatile
+    private var lastTickMs: Long = 0L
+
+    private val joystickActive: Boolean
+        get() = kotlin.math.hypot(joyX, joyY) > 0.05
+
     private val pushRunnable = object : Runnable {
         override fun run() {
             if (!running) return
             val ok = pushMockLocation()
             if (ok && running) {
-                workerHandler?.postDelayed(this, UPDATE_INTERVAL_MS)
+                // Faster ticks while steering with the joystick so movement is smooth.
+                val delay = if (joystickActive) JOYSTICK_INTERVAL_MS else UPDATE_INTERVAL_MS
+                workerHandler?.postDelayed(this, delay)
             }
         }
     }
@@ -225,12 +254,20 @@ class MockLocationService : Service() {
                 return START_NOT_STICKY
             }
 
+            ACTION_SHOW_OVERLAY -> {
+                if (!running) return START_NOT_STICKY
+                showOverlay()
+                return START_STICKY
+            }
+
             ACTION_UPDATE -> {
                 if (!running) {
                     return START_NOT_STICKY
                 }
                 applyExtras(intent)
                 routeActive = false
+                joyX = 0.0
+                joyY = 0.0
                 notificationManager.notify(NOTIFICATION_ID, buildNotification())
                 workerHandler?.removeCallbacks(pushRunnable)
                 workerHandler?.post(pushRunnable)
@@ -364,7 +401,71 @@ class MockLocationService : Service() {
 
         workerHandler?.removeCallbacks(pushRunnable)
         workerHandler?.post(pushRunnable)
+        showOverlay()
         return true
+    }
+
+    private fun showOverlay() {
+        if (!JoystickOverlay.canShow(this)) return
+        if (overlay == null) {
+            overlay = JoystickOverlay(this, object : JoystickOverlay.Callbacks {
+                override fun onJoystick(x: Double, y: Double, speedMps: Double) {
+                    val wasActive = joystickActive
+                    joyX = x
+                    joyY = y
+                    joySpeedMps = speedMps
+                    if (joystickActive) {
+                        routeActive = false // manual steering overrides route mode
+                        if (!wasActive) {
+                            lastTickMs = SystemClock.elapsedRealtime()
+                            workerHandler?.removeCallbacks(pushRunnable)
+                            workerHandler?.post(pushRunnable)
+                        }
+                    } else if (wasActive) {
+                        MockLocationState.saveLastLocation(
+                            this@MockLocationService, targetLat, targetLng
+                        )
+                    }
+                }
+
+                override fun onTeleport(favorite: FavoritePlace) {
+                    routeActive = false
+                    joyX = 0.0
+                    joyY = 0.0
+                    targetLat = favorite.latitude
+                    targetLng = favorite.longitude
+                    MockLocationState.saveLastLocation(
+                        this@MockLocationService, targetLat, targetLng
+                    )
+                    MockLocationState.recordRecentCoordinate(
+                        this@MockLocationService, favorite.name, targetLat, targetLng
+                    )
+                    MockLocationState.update {
+                        it.copy(latitude = targetLat, longitude = targetLng)
+                    }
+                    notificationManager.notify(NOTIFICATION_ID, buildNotification())
+                    workerHandler?.removeCallbacks(pushRunnable)
+                    workerHandler?.post(pushRunnable)
+                }
+
+                override fun onStop() {
+                    stopMocking()
+                    stopSelf()
+                }
+
+                override fun onOpenApp() {
+                    startActivity(
+                        Intent(this@MockLocationService, MainActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        }
+                    )
+                }
+            })
+        }
+        overlay?.show()
+        overlay?.setCoordinate(targetLat, targetLng)
     }
 
     private fun stopMocking() {
@@ -372,6 +473,9 @@ class MockLocationService : Service() {
             AppLog.info("Mocking stopped", tag = TAG)
         }
         running = false
+        overlay?.hide()
+        joyX = 0.0
+        joyY = 0.0
         routeActive = false
         routePoints = emptyList()
         routeCumulativeMeters = DoubleArray(0)
@@ -698,10 +802,33 @@ class MockLocationService : Service() {
                 }
                 MockLocationState.update { it.copy(latitude = targetLat, longitude = targetLng) }
             }
+        } else if (joystickActive) {
+            val nowMs = SystemClock.elapsedRealtime()
+            val dtSec = if (lastTickMs > 0L) {
+                ((nowMs - lastTickMs) / 1000.0).coerceIn(0.0, 2.0)
+            } else {
+                0.0
+            }
+            val magnitude = kotlin.math.hypot(joyX, joyY).coerceAtMost(1.0)
+            val distance = joySpeedMps * magnitude * dtSec
+            if (distance > 0.0 && magnitude > 0.0) {
+                val northMeters = joyY / magnitude * distance
+                val eastMeters = joyX / magnitude * distance
+                targetLat = (targetLat + northMeters / 111_111.0).coerceIn(-90.0, 90.0)
+                val cosLat = max(0.01, cos(Math.toRadians(targetLat)))
+                targetLng = ((targetLng + eastMeters / (111_111.0 * cosLat) + 180.0) % 360.0 +
+                    360.0) % 360.0 - 180.0
+            }
+            currentSpeedMps = (joySpeedMps * magnitude).toFloat()
+            val bearing = Math.toDegrees(kotlin.math.atan2(joyX, joyY))
+            currentBearingDeg = (((bearing % 360.0) + 360.0) % 360.0).toFloat()
+            MockLocationState.update { it.copy(latitude = targetLat, longitude = targetLng) }
+            overlay?.setCoordinate(targetLat, targetLng)
         } else {
             currentSpeedMps = 0f
             currentBearingDeg = 0f
         }
+        lastTickMs = SystemClock.elapsedRealtime()
 
         var lat = targetLat
         var lng = targetLng

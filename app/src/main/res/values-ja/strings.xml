@@ -229,4 +229,13 @@
     <string name="settings_random_speed_max">最大</string>
     <string name="toast_speed_range_invalid">最大速度は最小速度より大きくしてください</string>
     <string name="dialog_ok">OK</string>
+    <string name="overlay_title">ジョイスティック</string>
+    <string name="overlay_favorites">お気に入り</string>
+    <string name="overlay_stop">停止</string>
+    <string name="overlay_open_app">アプリを開く</string>
+    <string name="overlay_no_favorites">お気に入りはまだありません — ポストカードや場所を保存してください。</string>
+    <string name="overlay_permission_title">🕹 フローティングジョイスティック</string>
+    <string name="overlay_permission_message">他のアプリの上に表示を許可すると、モック中に青いフローティングジョイスティックが使えます — ドラッグで方向移動、お気に入りへジャンプ、停止もできます。許可しなくてもモックは動作します。</string>
+    <string name="overlay_permission_open">許可</string>
+    <string name="overlay_permission_later">後で</string>
 </resources>

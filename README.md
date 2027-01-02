@@ -17,13 +17,14 @@ Releases are built automatically by CI when a `v*` tag is pushed.
 
 - 🗺️ **Map-based location picker** — tap the map or drag the pin to select coordinates (Leaflet in a WebView, OpenStreetMap tiles)
 - 🔍 **Address search** — look up places by name using Nominatim (OpenStreetMap)
+- 🕹️ **Floating joystick** — after Start mocking, a blue floating button appears over other apps (needs "draw over other apps" permission); tap to expand a joystick pad and drag to walk in any direction at 6/12/25/50 km/h, jump straight to a ★ favorite coordinate, or stop mocking without reopening the app
 - ⭐ **Favorite locations** — save places as chips; tap to jump to one, long-press to remove
 - 📝 **Manual coordinates** — enter latitude/longitude directly with validation
 - ▶️ **One-tap start/stop** — foreground service keeps mock location active while the app is minimized, with a Stop action in the notification
 - 📍 **GPS jitter** — optional ±2 m random drift for apps that expect moving location samples
 - 💾 **Remembers state** — restores the last location, jitter setting, and favorites
 - 📮 **Postcards tab** — browse Pikmin postcards synced live from [henrypc.vercel.app](https://henrypc.vercel.app) (`/meta.json`, `/data/data<N>.json`, `/api/cards`) in the Map page's dark theme; ☰ top-left menu (scrolling) has the website settings — Category / Source / Spot / Timezone / Order / Columns / Hide; each card has **Collected** (bottom-left), a **☆ star** to favorite, and **✈ Fly there**, which jumps back to the Map with the coordinate filled in, ready for you to press Start mocking
-- 🔐 **Google sync** — sign in with the same Google account as the website (browser login via `/api/auth?action=login&return=app`, returns through the `henrypc://auth` deep link); Collected/Reported marks and settings (sort, columns, hide toggles, category/spot exclusions) sync both ways through `/api/state` with a Bearer session token, and are kept locally when offline
+- 🔐 **Google sync** — sign in with the same Google account as the website (browser login via `/api/auth?action=login&return=app`, returns through the `henrypc://auth` deep link); Collected/Reported marks, ☆ Favorites (favTs, same merge rule as the website) and settings (sort, columns, hide toggles, favorites-only, category/spot exclusions) sync both ways via each user's own Google Drive appDataFolder through `/api/state` with a Bearer session token, and are kept locally when offline
 - 📴 **Offline fallback** — if map tiles/scripts can't load, the picker falls back to manual coordinates and favorites
 - 🪵 **Crash & error logging** — uncaught crashes plus key app events (mock start/stop, FLP failures, update/search/sync errors) are sent to [Sentry](https://sentry.io) when a DSN is configured (see Build)
 
