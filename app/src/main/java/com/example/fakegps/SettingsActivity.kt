@@ -1529,6 +1529,68 @@ class SettingsActivity : Activity() {
             })
         }
 
+        // Timezone filter: Simple (4 date buttons) or Advanced (every
+        // UTC offset) in the Postcards filter, with an explanation of
+        // the chosen one. Simple is for finding mushrooms by refresh
+        // day: mushrooms refresh at 3:00am local time.
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_tz_filter_title)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+        val tzExplain = TextView(this).apply {
+            textSize = 13f
+            setTextColor(getColor(R.color.text_secondary))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        val tzModeButtons = mutableMapOf<String, Button>()
+        fun refreshTzMode(mode: String) {
+            for ((m, b) in tzModeButtons) styleButton(b, primary = m == mode)
+            tzExplain.text = getString(
+                if (mode == "advanced") {
+                    R.string.settings_tz_filter_advanced_explain
+                } else {
+                    R.string.settings_tz_filter_simple_explain
+                }
+            )
+        }
+        val tzModeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        for ((mode, labelRes) in listOf(
+            "simple" to R.string.settings_tz_filter_simple,
+            "advanced" to R.string.settings_tz_filter_advanced
+        )) {
+            val btn = Button(this).apply {
+                text = getString(labelRes)
+                textSize = 14f
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+                    .apply { if (mode == "advanced") marginStart = dp(8) }
+                setOnClickListener {
+                    MockLocationState.saveTimezoneFilterMode(
+                        this@SettingsActivity, mode)
+                    refreshTzMode(mode)
+                }
+            }
+            tzModeButtons[mode] = btn
+            tzModeRow.addView(btn)
+        }
+        content.addView(tzModeRow)
+        content.addView(tzExplain)
+        refreshTzMode(MockLocationState.loadTimezoneFilterMode(this))
+
         // Always-hide sections (categories / sources / spots): ticked
         // values never show in the Postcards grid and disappear from its
         // filter menu. Each section collapses: tap the heading to

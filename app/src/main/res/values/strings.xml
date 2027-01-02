@@ -347,6 +347,11 @@
     <string name="settings_fav_spot_icon_background">Display on background (like postcards page)</string>
     <string name="settings_fav_preview">Preview</string>
     <string name="settings_postcard_always_hide_sources">🚫 Always hide sources</string>
+    <string name="settings_tz_filter_title">🕐 Timezone filter</string>
+    <string name="settings_tz_filter_simple">Simple</string>
+    <string name="settings_tz_filter_advanced">Advanced</string>
+    <string name="settings_tz_filter_simple_explain">Simple: the Postcards filter shows only 4 date buttons — yesterday, today, tomorrow, and tomorrow 03:00+ (the buttons show the actual date, MM-DD). Mushrooms refresh at 3:00am local time, so “tomorrow 03:00+” means that place is already tomorrow after 3:00am and its tomorrow mushrooms have refreshed. Tip: untick the first 3 buttons and keep only tomorrow 03:00+ to find those places.</string>
+    <string name="settings_tz_filter_advanced_explain">Advanced: the Postcards filter shows every UTC offset (UTC-12 to UTC+14), and you tick/untick each timezone yourself.</string>
     <string name="settings_postcard_always_hide_spots">🚫 Always hide spots</string>
     <string name="history_delete_all">🗑 Delete all</string>
     <string name="history_delete_all_title">Delete all history?</string>

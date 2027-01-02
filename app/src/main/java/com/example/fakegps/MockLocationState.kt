@@ -342,6 +342,30 @@ object MockLocationState {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putBoolean("always_hide_section_expanded_$key", expanded).apply()
     }
+    // Postcards timezone filter (Settings -> Postcard): "simple" shows
+    // 4 date buttons (yesterday / today / tomorrow / tomorrow 03:00+,
+    // labelled with the actual MM-DD date) in the Postcards filter;
+    // "advanced" shows every UTC offset. Simple is the default.
+    // Mushrooms refresh at 3:00am local time, so "tomorrow 03:00+"
+    // finds places already into tomorrow past the refresh.
+    fun loadTimezoneFilterMode(context: Context): String {
+        val mode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("postcard_tz_filter_mode", "simple")
+        return if (mode == "advanced") "advanced" else "simple"
+    }
+    fun saveTimezoneFilterMode(context: Context, mode: String) {
+        if (mode !in listOf("simple", "advanced")) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("postcard_tz_filter_mode", mode).apply()
+    }
+    // Unticked simple date buttons ("yesterday" / "today" / "tomorrow" /
+    // "tomorrow_after3"); a card passes if any of its buckets is ticked,
+    // so unticking "tomorrow" but keeping "tomorrow_after3" shows only
+    // tomorrow places already past 3:00am.
+    fun loadTimezoneSimpleExcluded(context: Context): Set<String> =
+        loadAlwaysHide(context, "postcard_tz_simple_excluded")
+    fun saveTimezoneSimpleExcluded(context: Context, values: Set<String>) =
+        saveAlwaysHide(context, "postcard_tz_simple_excluded", values)
 
     fun loadLaunchPage(context: Context): String {
         val page = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

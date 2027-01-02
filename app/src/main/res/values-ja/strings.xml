@@ -271,6 +271,11 @@
     <string name="settings_postcard_always_hide">🚫 カテゴリを常に隠す</string>
     <string name="settings_postcard_always_hide_sources">🚫 ソースを常に隠す</string>
     <string name="settings_postcard_always_hide_spots">🚫 スポットを常に隠す</string>
+    <string name="settings_tz_filter_title">🕐 タイムゾーンフィルター</string>
+    <string name="settings_tz_filter_simple">シンプル</string>
+    <string name="settings_tz_filter_advanced">詳細</string>
+    <string name="settings_tz_filter_simple_explain">シンプル：ポストカードのフィルターには日付ボタンが4つだけ表示されます — 昨日、今日、明日、明日03:00以降（ボタンには実際の日付 MM-DD が表示されます）。キノコは現地時間の午前3:00に更新されるので、「明日03:00以降」はその場所がすでに明日の午前3:00を過ぎて、明日のキノコが更新済みという意味です。ヒント：最初の3つのチェックを外して明日03:00以降だけを残すと、その場所を探せます。</string>
+    <string name="settings_tz_filter_advanced_explain">詳細：ポストカードのフィルターにすべてのUTCオフセット（UTC-12〜UTC+14）が表示され、各タイムゾーンを自分で選択できます。</string>
     <string name="history_delete_all">🗑 すべて削除</string>
     <string name="history_delete_all_title">履歴をすべて削除しますか？</string>
     <string name="history_delete_all_message">保存したルート、最近のルート、最近の座標をすべて削除します。元に戻せません。</string>

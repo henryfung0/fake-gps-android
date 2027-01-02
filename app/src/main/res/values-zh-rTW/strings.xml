@@ -266,6 +266,11 @@
     <string name="settings_postcard_always_hide">🚫 永遠隱藏分類</string>
     <string name="settings_postcard_always_hide_sources">🚫 永遠隱藏來源</string>
     <string name="settings_postcard_always_hide_spots">🚫 永遠隱藏地點</string>
+    <string name="settings_tz_filter_title">🕐 時區篩選</string>
+    <string name="settings_tz_filter_simple">簡單</string>
+    <string name="settings_tz_filter_advanced">進階</string>
+    <string name="settings_tz_filter_simple_explain">簡單：明信片篩選只顯示 4 個日期按鈕 — 昨日、今日、明日、明日 03:00 後（按鈕顯示實際日期 MM-DD）。蘑菇在當地時間凌晨 3:00 刷新，所以「明日 03:00 後」代表該地點已經是明日凌晨 3:00 後，明日的蘑菇已經刷新。小貼士：取消首 3 個按鈕，只保留明日 03:00 後，就可以找到這些地點。</string>
+    <string name="settings_tz_filter_advanced_explain">進階：明信片篩選顯示所有 UTC 時區（UTC-12 至 UTC+14），由你自己逐個勾選/取消。</string>
     <string name="history_delete_all">🗑 全部刪除</string>
     <string name="history_delete_all_title">刪除全部記錄？</string>
     <string name="history_delete_all_message">這會刪除所有已儲存路線、最近路線和最近座標，無法復原。</string>

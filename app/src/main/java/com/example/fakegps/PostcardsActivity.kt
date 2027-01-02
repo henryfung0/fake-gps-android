@@ -50,6 +50,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -201,6 +202,8 @@ class PostcardsActivity : Activity() {
     private var srcEx = mutableSetOf<String>()
     private var spotEx = mutableSetOf<String>()
     private var tzEx = mutableSetOf<String>()
+    // Simple timezone filter: unticked date buckets (see MockLocationState).
+    private var tzSimpleEx = mutableSetOf<String>()
     private var topics: List<String> = emptyList()
     private var applyingSettings = false
     private var filtersReady = false
@@ -255,6 +258,8 @@ class PostcardsActivity : Activity() {
         authToken = prefs.getString("token", null)
         userLabel = prefs.getString("user", "") ?: ""
         try {
+            tzSimpleEx = MockLocationState.loadTimezoneSimpleExcluded(this)
+                .toMutableSet()
             val st = prefs.getString("settings", null)
             if (st != null) applySettingsJson(JSONObject(st), updateUi = false)
             collected.clear()
@@ -265,6 +270,8 @@ class PostcardsActivity : Activity() {
             favTs.putAll(jsonObjectToFavTs(JSONObject(prefs.getString("favTs", "{}"))))
             niTs.clear()
             niTs.putAll(jsonObjectToFavTs(JSONObject(prefs.getString("niTs", "{}"))))
+            tzSimpleEx = MockLocationState.loadTimezoneSimpleExcluded(this)
+                .toMutableSet()
         } catch (e: Exception) {
             AppLog.warn("Failed to reload local postcards state", e, tag = TAG)
         }
@@ -392,10 +399,68 @@ class PostcardsActivity : Activity() {
 
     /** UTC offset label from longitude (approx., like a solar timezone).
      *  Unknown-coordinate cards return null and always pass the filter. */
-    private fun offsetOf(card: Postcard): String? {
+    private fun offsetHoursOf(card: Postcard): Int? {
         val lng = card.longitude ?: return null
-        val o = Math.round(lng / 15.0).toInt().coerceIn(-12, 14)
+        return Math.round(lng / 15.0).toInt().coerceIn(-12, 14)
+    }
+
+    private fun offsetOf(card: Postcard): String? {
+        val o = offsetHoursOf(card) ?: return null
         return "UTC" + if (o >= 0) "+$o" else "$o"
+    }
+
+    /** Simple timezone buckets for a card, by its local date/time
+     *  (from its longitude offset) compared with the device date:
+     *  "yesterday" (local date before today), "today", "tomorrow"
+     *  (local date after today) and "tomorrow_after3" (tomorrow and
+     *  already past 3:00am local time, so its tomorrow mushrooms have
+     *  refreshed). Unknown-coordinate cards return null and always
+     *  pass the filter. */
+    private fun tzBucketsOf(card: Postcard, now: Date = Date()): Set<String>? {
+        val o = offsetHoursOf(card) ?: return null
+        val cardCal = Calendar.getInstance(
+            TimeZone.getTimeZone("GMT" + if (o >= 0) "+$o" else "$o")
+        ).apply { time = now }
+        val deviceCal = Calendar.getInstance().apply { time = now }
+        fun dayKey(cal: Calendar): Int =
+            cal.get(Calendar.YEAR) * 10000 +
+                (cal.get(Calendar.MONTH) + 1) * 100 +
+                cal.get(Calendar.DAY_OF_MONTH)
+        val cardDay = dayKey(cardCal)
+        val deviceDay = dayKey(deviceCal)
+        return when {
+            cardDay < deviceDay -> setOf("yesterday")
+            cardDay > deviceDay -> if (cardCal.get(Calendar.HOUR_OF_DAY) >= 3) {
+                setOf("tomorrow", "tomorrow_after3")
+            } else {
+                setOf("tomorrow")
+            }
+            else -> setOf("today")
+        }
+    }
+
+    /** Actual MM-DD date label for a simple timezone button:
+     *  yesterday / today / tomorrow / tomorrow 03:00+. */
+    private fun tzSimpleLabel(bucket: String): String {
+        val cal = Calendar.getInstance()
+        cal.add(
+            Calendar.DAY_OF_YEAR,
+            when (bucket) {
+                "yesterday" -> -1
+                "today" -> 0
+                else -> 1
+            }
+        )
+        val date = SimpleDateFormat("MM-dd", Locale.US).format(cal.time)
+        return if (bucket == "tomorrow_after3") "$date 03:00+" else date
+    }
+
+    private fun tzPasses(card: Postcard): Boolean {
+        return if (MockLocationState.loadTimezoneFilterMode(this) == "simple") {
+            tzBucketsOf(card)?.any { it !in tzSimpleEx } ?: true
+        } else {
+            offsetOf(card)?.let { it !in tzEx } ?: true
+        }
     }
 
     private fun mapFavoriteFor(card: Postcard): FavoritePlace? {
@@ -1057,15 +1122,36 @@ class PostcardsActivity : Activity() {
             countLabel = { v -> "(${favCounts[v] ?: 0})" },
             excluded = favEx
         )
-        val tzCounts = allCards.mapNotNull { offsetOf(it) }.groupingBy { it }.eachCount()
-        exclusionSection(
-            title = getString(R.string.menu_timezone),
-            values = offsets,
-            labels = offsets.associateWith { it },
-            counts = tzCounts,
-            countLabel = { v -> "(${tzCounts[v] ?: 0})" },
-            excluded = tzEx
-        )
+        if (MockLocationState.loadTimezoneFilterMode(this) == "simple") {
+            // Simple: 4 date buttons labelled with the actual MM-DD
+            // date (yesterday / today / tomorrow / tomorrow 03:00+),
+            // no words. Settings -> Postcard switches to Advanced.
+            val buckets = listOf(
+                "yesterday", "today", "tomorrow", "tomorrow_after3"
+            )
+            val bucketCounts = allCards
+                .flatMap { tzBucketsOf(it) ?: emptySet() }
+                .groupingBy { it }.eachCount()
+            exclusionSection(
+                title = getString(R.string.menu_timezone),
+                values = buckets,
+                labels = buckets.associateWith { tzSimpleLabel(it) },
+                counts = bucketCounts,
+                countLabel = { v -> "(${bucketCounts[v] ?: 0})" },
+                excluded = tzSimpleEx
+            )
+        } else {
+            val tzCounts = allCards.mapNotNull { offsetOf(it) }
+                .groupingBy { it }.eachCount()
+            exclusionSection(
+                title = getString(R.string.menu_timezone),
+                values = offsets,
+                labels = offsets.associateWith { it },
+                counts = tzCounts,
+                countLabel = { v -> "(${tzCounts[v] ?: 0})" },
+                excluded = tzEx
+            )
+        }
 
         menuSectionTitle(getString(R.string.menu_order))
         val orderRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1239,6 +1325,7 @@ class PostcardsActivity : Activity() {
     }
 
     private fun persistLocal() {
+        MockLocationState.saveTimezoneSimpleExcluded(this, tzSimpleEx)
         prefs.edit()
             .putString("token", authToken)
             .putString("user", userLabel)
@@ -1495,7 +1582,7 @@ class PostcardsActivity : Activity() {
                 card.source !in alwaysHideSources &&
                 spotOf(card) !in spotEx &&
                 spotOf(card) !in alwaysHideSpots &&
-                (offsetOf(card)?.let { it !in tzEx } ?: true) &&
+                tzPasses(card) &&
                 (!hideCollected || card.id !in collected) &&
                 (!hideError || card.id !in wrong) &&
                 (!hideUnknown || card.coord != null) &&
