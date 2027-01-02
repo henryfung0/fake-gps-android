@@ -339,4 +339,13 @@
     <string name="settings_fav_spot_icon_left">Display on left with icon</string>
     <string name="settings_fav_spot_icon_background">Display on background (like postcards page)</string>
     <string name="settings_fav_preview">Preview</string>
+    <!-- iOS Bluetooth GPS (experimental) -->
+    <string name="settings_bt_gps">📡 iOS Bluetooth GPS (experimental)</string>
+    <string name="settings_bt_gps_enabled">Broadcast fake GPS over Bluetooth (FakeGPS)</string>
+    <string name="settings_bt_gps_help">Turn this on, then on the iPhone open Settings → Bluetooth and pair with “FakeGPS”. No app needed on iPhone. This phone broadcasts the current mock coordinate every second (BLE Location service + classic Bluetooth NMEA), so Fly there / joystick / route also move the iPhone. Experimental: iOS may ignore non-certified GPS accessories.\n\n開啟後，喺 iPhone 設定 → 藍牙 配對「FakeGPS」，iPhone 唔使裝 app。呢部 Android 會每秒用藍牙廣播而家嘅假座標，Fly there / joystick / route 都會郁埋 iPhone。實驗功能：iOS 有可能唔接受未認證嘅 GPS 配件。</string>
+    <string name="settings_bt_gps_status_off">Status: off</string>
+    <string name="settings_bt_gps_status_on">Status: broadcasting %1$s, %2$s · BLE %3$s · SPP %4$s · connected: %5$s</string>
+    <string name="settings_bt_gps_status_error">Status: %1$s</string>
+    <string name="bt_gps_channel_name">Bluetooth GPS Service</string>
+    <string name="bt_gps_notification_title">Bluetooth GPS broadcasting (FakeGPS)</string>
 </resources>

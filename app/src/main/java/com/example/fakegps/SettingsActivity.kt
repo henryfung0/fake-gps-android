@@ -41,6 +41,7 @@ class SettingsActivity : Activity() {
     companion object {
         private const val TAG = "SettingsActivity"
         private const val BASE = "https://henrypc.vercel.app"
+        private const val REQUEST_BT_GPS_PERMISSIONS = 4101
     }
 
     // Main tabs (top row)
@@ -103,6 +104,9 @@ class SettingsActivity : Activity() {
     private lateinit var favShowPostcardImageCheck: CheckBox
     private lateinit var favShowCategoryIconCheck: CheckBox
     private lateinit var favSpotIconModeRadios: Array<RadioButton>
+    private lateinit var btGpsCheck: CheckBox
+    private lateinit var btGpsStatusLabel: TextView
+    private val btGpsListener: () -> Unit = { runOnUiThread { refreshBtGpsStatus() } }
     private lateinit var langLabel: TextView
     private lateinit var googleLabel: TextView
     private lateinit var googleBtn: Button
@@ -120,6 +124,12 @@ class SettingsActivity : Activity() {
         uiLang = Loc.currentLang(this)
         prefs = getSharedPreferences("henrypc_sync", Context.MODE_PRIVATE)
         buildUi()
+        BluetoothGpsState.addListener(btGpsListener)
+    }
+
+    override fun onDestroy() {
+        BluetoothGpsState.removeListener(btGpsListener)
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -385,6 +395,108 @@ class SettingsActivity : Activity() {
             launchPageRow.addView(b)
         }
         content.addView(launchPageRow)
+
+        // iOS Bluetooth GPS (experimental): broadcast the mock coordinate
+        // as a Bluetooth GPS receiver for a paired iPhone.
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_bt_gps)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(28) }
+        })
+        btGpsCheck = CheckBox(this).apply {
+            text = getString(R.string.settings_bt_gps_enabled)
+            textSize = 15f
+            setTextColor(getColor(R.color.text_primary))
+            isChecked = BluetoothGpsService.isEnabledPref(this@SettingsActivity)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+            setOnCheckedChangeListener { _, checked -> onBtGpsToggled(checked) }
+        }
+        content.addView(btGpsCheck)
+        btGpsStatusLabel = TextView(this).apply {
+            textSize = 13f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(6), 0, 0)
+        }
+        content.addView(btGpsStatusLabel)
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_bt_gps_help)
+            textSize = 13f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(6), 0, 0)
+        })
+        refreshBtGpsStatus()
+    }
+
+    private fun onBtGpsToggled(checked: Boolean) {
+        if (!checked) {
+            BluetoothGpsService.stop(this)
+            refreshBtGpsStatus()
+            return
+        }
+        val missing = BluetoothGpsService.missingPermissions(this)
+        if (missing.isNotEmpty()) {
+            // Wait for the permission grant before starting the service.
+            btGpsCheck.isChecked = false
+            requestPermissions(missing.toTypedArray(), REQUEST_BT_GPS_PERMISSIONS)
+            return
+        }
+        startBtGps()
+    }
+
+    private fun startBtGps() {
+        // Make this phone discoverable for classic Bluetooth pairing;
+        // BLE advertising runs at the same time from the service.
+        try {
+            startActivity(
+                Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                    .putExtra(android.bluetooth.BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300)
+            )
+        } catch (_: Exception) {}
+        BluetoothGpsService.start(this)
+        refreshBtGpsStatus()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_BT_GPS_PERMISSIONS &&
+            BluetoothGpsService.missingPermissions(this).isEmpty()
+        ) {
+            if (::btGpsCheck.isInitialized) btGpsCheck.isChecked = true
+            startBtGps()
+        }
+    }
+
+    private fun refreshBtGpsStatus() {
+        if (!::btGpsStatusLabel.isInitialized) return
+        val st = BluetoothGpsState
+        btGpsStatusLabel.text = when {
+            st.running -> getString(
+                R.string.settings_bt_gps_status_on,
+                MockLocationState.formatCoord(st.latitude),
+                MockLocationState.formatCoord(st.longitude),
+                if (st.bleAdvertising) "on" else "off",
+                if (st.sppListening) "on" else "off",
+                st.connectedNames.ifEmpty { listOf("-") }.joinToString(", ")
+            )
+            st.lastError != null -> getString(R.string.settings_bt_gps_status_error, st.lastError)
+            else -> getString(R.string.settings_bt_gps_status_off)
+        }
+        if (::btGpsCheck.isInitialized &&
+            btGpsCheck.isChecked != BluetoothGpsService.isEnabledPref(this)
+        ) {
+            // Sync without re-firing the toggle handler.
+            btGpsCheck.setOnCheckedChangeListener(null)
+            btGpsCheck.isChecked = BluetoothGpsService.isEnabledPref(this)
+            btGpsCheck.setOnCheckedChangeListener { _, checked -> onBtGpsToggled(checked) }
+        }
     }
 
     private fun buildMapContent(content: LinearLayout) {
@@ -1682,6 +1794,7 @@ class SettingsActivity : Activity() {
     // ============ REFRESH & HELPERS ============
 
     private fun refresh() {
+        refreshBtGpsStatus()
         // General
         val lang = currentLang()
         for ((code, b) in langButtons) styleButton(b, primary = code == lang)

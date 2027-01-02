@@ -98,3 +98,26 @@ app/src/main/
 ## License
 
 This project is licensed under the GNU General Public License v3.0 — see [LICENSE](LICENSE).
+
+
+## iOS Bluetooth GPS (experimental, feature/bluetooth-gps-ios)
+
+Settings → General → **📡 iOS Bluetooth GPS**: this Android phone pretends
+to be an external Bluetooth GPS receiver named **FakeGPS** and broadcasts
+the current mock coordinate once per second, like iAnyGo's Bluetooth mode.
+No app is needed on the iPhone — pair with "FakeGPS" in iOS
+Settings → Bluetooth. Fly there / joystick / route move the broadcast
+coordinate, so they should move the iPhone too.
+
+Two standard profiles are served at the same time
+(`BluetoothGpsService.kt`):
+
+1. **BLE Location and Navigation Service (0x1819)** GATT peripheral —
+   LN Feature 0x2A6A, Location and Speed 0x2A67, Navigation 0x2A68,
+   Position Quality 0x2A69 (notify), advertised as `FakeGPS`.
+2. **Classic Bluetooth SPP** streaming NMEA 0183 sentences
+   ($GPGGA/$GPRMC/$GPGLL/$GPGSA/$GPGSV/$GPVTG), like classic GPS pucks.
+
+Caveat: iOS officially only trusts MFi-certified GPS accessories for the
+system location, so whether a given iOS version adopts this broadcast is
+not guaranteed — this branch is for testing on a real iPhone.
