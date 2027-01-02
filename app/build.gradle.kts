@@ -3,9 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Sentry DSN is a public client key (it ships inside every APK), not a password.
+// Paste Henry's Sentry Android project DSN here once and every build - CI and
+// local builds by any AI - will send crash logs to his Sentry automatically.
+// A -PsentryDsn=... property or SENTRY_DSN env var still overrides it.
+val defaultSentryDsn = ""
 val sentryDsn: String = (project.findProperty("sentryDsn") as? String)
     ?: System.getenv("SENTRY_DSN")
-    ?: ""
+    ?: defaultSentryDsn
 
 android {
     namespace = "com.example.fakegps"
@@ -16,8 +21,8 @@ android {
         applicationId = "com.example.fakegps"
         minSdk = 24
         targetSdk = 33
-        versionCode = 39
-        versionName = "1.8.29"
+        versionCode = 40
+        versionName = "1.8.30"
 
         val escapedDsn = sentryDsn.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "SENTRY_DSN", "\"$escapedDsn\"")

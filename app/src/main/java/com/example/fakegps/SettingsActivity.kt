@@ -416,6 +416,64 @@ class SettingsActivity : Activity() {
             launchPageRow.addView(b)
         }
         content.addView(launchPageRow)
+
+        // Sentry crash logs: status + test button. Crashes auto-send to
+        // Henry's Sentry only when the build has a DSN (see app/build.gradle.kts).
+        val lang = currentLang()
+        content.addView(TextView(this).apply {
+            text = when (lang) {
+                "zh" -> "🪵 Sentry 崩潰日誌"
+                "ja" -> "🪵 Sentry クラッシュログ"
+                else -> "🪵 Sentry crash logs"
+            }
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+        content.addView(TextView(this).apply {
+            text = if (AppLog.isSentryConfigured) when (lang) {
+                "zh" -> "✅ 已連結：用戶崩潰會自動傳到 Sentry，唔使用戶自己傳。"
+                "ja" -> "✅ 接続済み：クラッシュは自動で Sentry に送信されます。"
+                else -> "✅ Connected: crashes auto-send to Sentry, users send nothing."
+            } else when (lang) {
+                "zh" -> "⚠️ 未連結：呢個版本未有 Sentry DSN，崩潰唔會自動傳。"
+                "ja" -> "⚠️ 未接続：このビルドには Sentry DSN がありません。"
+                else -> "⚠️ Not connected: this build has no Sentry DSN yet."
+            }
+            textSize = 13f
+            setTextColor(getColor(R.color.text_secondary))
+            setPadding(0, dp(6), 0, 0)
+        })
+        content.addView(Button(this).apply {
+            text = when (lang) {
+                "zh" -> "傳送測試事件到 Sentry"
+                "ja" -> "Sentry にテストイベントを送信"
+                else -> "Send test event to Sentry"
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+            ).apply { topMargin = dp(12) }
+            styleButton(this)
+            setOnClickListener {
+                val sent = AppLog.sendTestEvent()
+                Toast.makeText(
+                    this@SettingsActivity,
+                    if (sent) when (lang) {
+                        "zh" -> "已傳送，去 Sentry 睇下有冇收到"
+                        "ja" -> "送信しました。Sentry を確認してください"
+                        else -> "Sent - check Sentry for the test event"
+                    } else when (lang) {
+                        "zh" -> "未連結 Sentry，傳唔到"
+                        "ja" -> "Sentry 未接続のため送信できません"
+                        else -> "Sentry not connected, nothing sent"
+                    },
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        })
     }
 
     private fun buildMapContent(content: LinearLayout) {

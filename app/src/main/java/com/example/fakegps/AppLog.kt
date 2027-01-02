@@ -9,6 +9,20 @@ import io.sentry.android.core.SentryAndroid
 object AppLog {
     private const val DEFAULT_TAG = "FakeGPS"
 
+    /** True when this build has a Sentry DSN, so crashes auto-send to Sentry. */
+    val isSentryConfigured: Boolean
+        get() = BuildConfig.SENTRY_DSN.isNotBlank()
+
+    /** Send one test event so Henry can check the Sentry link works. */
+    fun sendTestEvent(): Boolean {
+        if (!Sentry.isEnabled()) return false
+        Sentry.captureMessage(
+            "Fake GPS Sentry test event (v${BuildConfig.VERSION_NAME})",
+            SentryLevel.INFO
+        ) { scope -> scope.setTag("component", "SentryTest") }
+        return true
+    }
+
     fun init(context: Context) {
         val dsn = BuildConfig.SENTRY_DSN.trim()
         if (dsn.isEmpty()) return
@@ -16,6 +30,9 @@ object AppLog {
             SentryAndroid.init(context) { options ->
                 options.dsn = dsn
                 options.environment = if (BuildConfig.DEBUG) "debug" else "release"
+                options.release =
+                    "com.example.fakegps@${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}"
+                options.isSendDefaultPii = false
                 options.tracesSampleRate = 0.0
                 options.isEnableUncaughtExceptionHandler = true
                 options.isAnrEnabled = true

@@ -64,7 +64,16 @@ Requirements: JDK 17 and the Android SDK with Platform 33 and Build-Tools 34.0.0
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
-Sentry error reporting is optional: pass a DSN at build time via `SENTRY_DSN=https://... ./gradlew assembleDebug` or `./gradlew assembleDebug -PsentryDsn=https://...`. When empty, the Sentry SDK is disabled and the app logs only to logcat (`adb logcat -s FakeGPS:* MockLocationService:*`). CI reads the DSN from the `SENTRY_DSN` repository secret.
+### Sentry crash logs (auto-send to Henry)
+
+The Sentry Android SDK is already integrated (`AppLog.kt`): uncaught crashes, ANRs and key app errors auto-send to Sentry - users never send logs manually. It only needs Henry's **DSN**, which is a public client key (it ships inside the APK), not a password:
+
+1. Sign up / log in at [sentry.io](https://sentry.io), create a project, platform **Android**.
+2. Copy the DSN it shows (`https://<key>@o<org>.ingest.sentry.io/<project>`).
+3. Paste it into `defaultSentryDsn` in `app/build.gradle.kts` (recommended - then **every** build, CI and local, sends to Sentry), or set it as the `SENTRY_DSN` GitHub repository secret / build env var (CI builds only; local builds without it send nothing).
+4. Build, open **Settings → General → 🪵 Sentry crash logs** - it should say ✅ Connected - tap **Send test event to Sentry** and check the event appears in Sentry.
+
+When no DSN is configured the SDK stays disabled and the app logs only to logcat (`adb logcat -s FakeGPS:* MockLocationService:*`). No screenshot/view-hierarchy/default PII is sent.
 
 CI (`.github/workflows/android.yml`) builds on every push/PR to `main` and uploads the debug APK as an artifact.
 
