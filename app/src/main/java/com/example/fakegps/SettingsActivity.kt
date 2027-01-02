@@ -12,6 +12,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebView
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.FrameLayout
@@ -381,7 +382,10 @@ class SettingsActivity : Activity() {
                     if (key != "osm") marginStart = dp(8)
                 }
                 styleButton(this)
-                setOnClickListener { setMapStyle(key) }
+                setOnClickListener {
+                    setMapStyle(key)
+                    updateMapPreview()
+                }
             }
             mapStyleButtons[key] = b
             styleRow1.addView(b)
@@ -404,12 +408,128 @@ class SettingsActivity : Activity() {
                     if (key != "topo") marginStart = dp(8)
                 }
                 styleButton(this)
-                setOnClickListener { setMapStyle(key) }
+                setOnClickListener {
+                    setMapStyle(key)
+                    updateMapPreview()
+                }
             }
             mapStyleButtons[key] = b
             styleRow2.addView(b)
         }
         content.addView(styleRow2)
+
+        // Map preview section
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_fav_preview)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        })
+
+        mapPreviewContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(200)
+            ).apply { topMargin = dp(10) }
+        }
+        content.addView(mapPreviewContainer)
+
+        // Build initial map preview
+        updateMapPreview()
+    }
+
+    // Map preview
+    private lateinit var mapPreviewContainer: LinearLayout
+
+    private fun updateMapPreview() {
+        mapPreviewContainer.removeAllViews()
+
+        val mapStyle = MockLocationState.loadMapStyle(this)
+
+        val webView = WebView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            settings.javaScriptEnabled = true
+            settings.setSupportZoom(false)
+            settings.builtInZoomControls = false
+            settings.displayZoomControls = false
+            setBackgroundColor(getColor(R.color.bg_screen))
+            setOnTouchListener { _, _ -> true }
+            setClickable(false)
+            setFocusable(false)
+            setFocusableInTouchMode(false)
+        }
+
+        mapPreviewContainer.addView(webView)
+
+        val mapHtml = buildMapPreviewHtml(mapStyle)
+        webView.loadDataWithBaseURL("file:///android_asset/", mapHtml, "text/html", "UTF-8", null)
+    }
+
+    private fun buildMapPreviewHtml(style: String): String {
+        val tileUrl = when (style) {
+            "osm" -> "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            "light" -> "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+            "dark" -> "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+            "topo" -> "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
+            "satellite" -> "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+            else -> "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        }
+
+        val attribution = when (style) {
+            "osm" -> "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
+            "light", "dark" -> "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors &copy; <a href=\"https://carto.com/attributions\">CARTO</a>"
+            "topo" -> "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors &copy; <a href=\"https://opentopomap.org\">OpenTopoMap</a>"
+            "satellite" -> "Tiles &copy; <a href=\"https://www.esri.com/\">Esri</a>"
+            else -> "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
+        }
+
+        return """
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <meta charset="utf-8" />
+                <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+                <style>
+                    body, html { margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden; background: #1a1a1a; }
+                    #map { height: 100%; width: 100%; }
+                    .leaflet-container { background: #1a1a1a; font-family: system-ui; }
+                    .leaflet-control-attribution { font-size: 10px; }
+                </style>
+                <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+            </head>
+            <body>
+                <div id="map"></div>
+                <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+                <script>
+                    var map = L.map('map', {
+                        center: [35.6586, 139.7454],
+                        zoom: 13,
+                        zoomControl: false,
+                        attributionControl: true,
+                        dragging: false,
+                        scrollWheelZoom: false,
+                        doubleClickZoom: false,
+                        boxZoom: false,
+                        keyboard: false,
+                        tap: false,
+                        touchZoom: false
+                    });
+                    L.tileLayer('$tileUrl', {
+                        attribution: '$attribution',
+                        maxZoom: 19,
+                        subdomains: 'abc'
+                    }).addTo(map);
+                    L.marker([35.6586, 139.7454]).addTo(map)
+                        .bindPopup('Tokyo, Japan').openPopup();
+                </script>
+            </body>
+            </html>
+        """.trimIndent()
     }
 
     private fun buildMapPopupContent(content: LinearLayout) {
