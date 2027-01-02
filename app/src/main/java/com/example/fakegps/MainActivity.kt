@@ -296,6 +296,7 @@ class MainActivity : Activity() {
                     .put("offlineBody", getString(R.string.map_offline_body))
                 mapWebView.evaluateJavascript("setLang($payload);", null)
                 mapWebView.evaluateJavascript("setMapStyle('$mapStyle');", null)
+                applyMapButtonVisibility()
                 mapWebView.evaluateJavascript("setPopupSize('$popupSize');", null)
             }
 
@@ -1034,6 +1035,7 @@ class MainActivity : Activity() {
             mapStyle = style
             mapWebView.evaluateJavascript("setMapStyle('$style');", null)
         }
+        applyMapButtonVisibility()
         val size = MockLocationState.loadPopupSize(this)
         if (size != popupSize) {
             popupSize = size
@@ -1044,6 +1046,26 @@ class MainActivity : Activity() {
             loadSavedRoute(pending)
         }
         updateRouteUi()
+    }
+
+    // Settings -> Map button checkboxes: native left column + JS compass/zoom.
+    private fun applyMapButtonVisibility() {
+        if (!::centerMapBtn.isInitialized) return
+        fun vis(key: String) =
+            if (MockLocationState.loadMapButtonVisible(this, key)) View.VISIBLE else View.GONE
+        centerMapBtn.visibility = vis("current_location")
+        favLeftBtn.visibility = vis("favorite")
+        historyLeftBtn.visibility = vis("history")
+        postcardMapBtn.visibility = vis("postcards")
+        if (postcardMapBtn.visibility != View.VISIBLE) postcardMapPanel.visibility = View.GONE
+        if (::mapWebView.isInitialized) {
+            val compass = MockLocationState.loadMapButtonVisible(this, "compass")
+            val zoomIn = MockLocationState.loadMapButtonVisible(this, "zoom_in")
+            val zoomOut = MockLocationState.loadMapButtonVisible(this, "zoom_out")
+            mapWebView.evaluateJavascript(
+                "if(window.setMapButtons)setMapButtons($compass,$zoomIn,$zoomOut);", null
+            )
+        }
     }
 
     private fun isMockLocationAllowed(): Boolean {

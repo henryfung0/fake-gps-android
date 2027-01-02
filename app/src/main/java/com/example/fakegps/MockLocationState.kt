@@ -58,6 +58,11 @@ object MockLocationState {
     private const val KEY_JITTER = "jitter_enabled"
     private const val KEY_FAVORITES = "favorites_json"
     private const val KEY_MAP_STYLE = "map_style"
+    // Map overlay buttons the user can show/hide in Settings -> Map.
+    val MAP_BUTTON_KEYS = listOf(
+        "compass", "zoom_in", "zoom_out", "current_location",
+        "favorite", "history", "postcards"
+    )
     const val DEFAULT_MAP_STYLE = "dark"
     private const val KEY_POPUP_SIZE = "popup_size"
     const val DEFAULT_POPUP_SIZE = "medium"
@@ -171,6 +176,16 @@ object MockLocationState {
             .edit()
             .putString(KEY_MAP_STYLE, style)
             .apply()
+    }
+
+    fun loadMapButtonVisible(context: Context, key: String): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean("map_button_$key", true)
+    }
+
+    fun saveMapButtonVisible(context: Context, key: String, visible: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean("map_button_$key", visible).apply()
     }
 
     fun loadPopupSize(context: Context): String {

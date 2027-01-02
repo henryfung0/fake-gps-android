@@ -357,11 +357,30 @@ class SettingsActivity : Activity() {
     }
 
     private fun buildMapContent(content: LinearLayout) {
+        // Preview first, at the top of the Map style box (like Favorite).
+        content.addView(TextView(this).apply {
+            text = getString(R.string.settings_fav_preview)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        mapPreviewContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(220)
+            ).apply { topMargin = dp(10) }
+        }
+        content.addView(mapPreviewContainer)
+        updateMapPreview()
+
         content.addView(TextView(this).apply {
             text = getString(R.string.settings_map_style)
             textSize = 16f
             setTextColor(getColor(R.color.text_primary))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
         })
 
         val styleRow1 = LinearLayout(this).apply {
@@ -418,9 +437,10 @@ class SettingsActivity : Activity() {
         }
         content.addView(styleRow2)
 
-        // Map preview section
+        // Show/hide each Map button. Preview above updates immediately;
+        // the real Map applies the same prefs on resume.
         content.addView(TextView(this).apply {
-            text = getString(R.string.settings_fav_preview)
+            text = getString(R.string.settings_map_buttons)
             textSize = 16f
             setTextColor(getColor(R.color.text_primary))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -428,27 +448,38 @@ class SettingsActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(24) }
         })
-
-        mapPreviewContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(200)
-            ).apply { topMargin = dp(10) }
+        for ((key, labelRes) in listOf(
+            "compass" to R.string.map_button_compass,
+            "zoom_in" to R.string.map_button_zoom_in,
+            "zoom_out" to R.string.map_button_zoom_out,
+            "current_location" to R.string.map_button_current_location,
+            "favorite" to R.string.map_button_favorite,
+            "history" to R.string.map_button_history,
+            "postcards" to R.string.map_button_postcards
+        )) {
+            content.addView(CheckBox(this).apply {
+                text = getString(labelRes)
+                textSize = 15f
+                setTextColor(getColor(R.color.text_primary))
+                isChecked = MockLocationState.loadMapButtonVisible(this@SettingsActivity, key)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4) }
+                setOnCheckedChangeListener { _, checked ->
+                    MockLocationState.saveMapButtonVisible(this@SettingsActivity, key, checked)
+                    updateMapPreview()
+                }
+            })
         }
-        content.addView(mapPreviewContainer)
-
-        // Build initial map preview
-        updateMapPreview()
     }
 
     // Map preview
     private lateinit var mapPreviewContainer: LinearLayout
 
     private fun updateMapPreview() {
+        if (!::mapPreviewContainer.isInitialized) return
         mapPreviewContainer.removeAllViews()
-
         val mapStyle = MockLocationState.loadMapStyle(this)
-
         val webView = WebView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -463,31 +494,36 @@ class SettingsActivity : Activity() {
             setFocusable(false)
             setFocusableInTouchMode(false)
         }
-
         mapPreviewContainer.addView(webView)
-
-        val mapHtml = buildMapPreviewHtml(mapStyle)
-        webView.loadDataWithBaseURL("file:///android_asset/", mapHtml, "text/html", "UTF-8", null)
+        webView.loadDataWithBaseURL(
+            "file:///android_asset/", buildMapPreviewHtml(mapStyle), "text/html", "UTF-8", null
+        )
     }
 
     private fun buildMapPreviewHtml(style: String): String {
+        // Same no-API-key tiles as the real Map (assets/map.html). Light =
+        // Esri World Street Map, Dark = OSM tiles with a dark CSS filter.
+        // The old CARTO basemaps URLs failed to load for Henry.
         val tileUrl = when (style) {
-            "osm" -> "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            "light" -> "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-            "dark" -> "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-            "topo" -> "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
+            "light" -> "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
+            "topo" -> "https://a.tile.opentopomap.org/{z}/{x}/{y}.png"
             "satellite" -> "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-            else -> "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            else -> "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         }
-
         val attribution = when (style) {
-            "osm" -> "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
-            "light", "dark" -> "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors &copy; <a href=\"https://carto.com/attributions\">CARTO</a>"
-            "topo" -> "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors &copy; <a href=\"https://opentopomap.org\">OpenTopoMap</a>"
-            "satellite" -> "Tiles &copy; <a href=\"https://www.esri.com/\">Esri</a>"
-            else -> "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"
+            "light", "satellite" -> "Tiles &copy; Esri"
+            "topo" -> "&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap (CC-BY-SA)"
+            else -> "&copy; OpenStreetMap"
         }
-
+        val darkFilter = if (style == "dark")
+            "#map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9) saturate(0.5); }"
+        else ""
+        fun btn(key: String, label: String): String =
+            if (MockLocationState.loadMapButtonVisible(this, key))
+                "<div class=\"mbtn\">$label</div>" else ""
+        val leftButtons = btn("current_location", "◎") + btn("favorite", "★") +
+            btn("history", "🕘") + btn("postcards", "✉️")
+        val rightButtons = btn("compass", "🧭") + btn("zoom_in", "+") + btn("zoom_out", "−")
         return """
             <!DOCTYPE html>
             <html>
@@ -499,33 +535,32 @@ class SettingsActivity : Activity() {
                     #map { height: 100%; width: 100%; }
                     .leaflet-container { background: #1a1a1a; font-family: system-ui; }
                     .leaflet-control-attribution { font-size: 10px; }
+                    $darkFilter
+                    .btncol { position: absolute; top: 10px; z-index: 1000; display: flex; flex-direction: column; gap: 8px; }
+                    .btncol.left { left: 10px; }
+                    .btncol.right { right: 10px; }
+                    .mbtn { width: 40px; height: 40px; border-radius: 50%;
+                        background: rgba(15,23,42,0.85); border: 1px solid #334155;
+                        color: #f8fafc; font-size: 19px; font-weight: 600;
+                        display: flex; align-items: center; justify-content: center;
+                        box-shadow: 0 1px 4px rgba(0,0,0,0.4); }
                 </style>
                 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
             </head>
             <body>
                 <div id="map"></div>
+                <div class="btncol left">$leftButtons</div>
+                <div class="btncol right">$rightButtons</div>
                 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
                 <script>
                     var map = L.map('map', {
-                        center: [35.6586, 139.7454],
-                        zoom: 13,
-                        zoomControl: false,
-                        attributionControl: true,
-                        dragging: false,
-                        scrollWheelZoom: false,
-                        doubleClickZoom: false,
-                        boxZoom: false,
-                        keyboard: false,
-                        tap: false,
-                        touchZoom: false
+                        center: [35.6586, 139.7454], zoom: 13, zoomControl: false,
+                        attributionControl: true, dragging: false, scrollWheelZoom: false,
+                        doubleClickZoom: false, boxZoom: false, keyboard: false,
+                        tap: false, touchZoom: false
                     });
-                    L.tileLayer('$tileUrl', {
-                        attribution: '$attribution',
-                        maxZoom: 19,
-                        subdomains: 'abc'
-                    }).addTo(map);
-                    L.marker([35.6586, 139.7454]).addTo(map)
-                        .bindPopup('Tokyo, Japan').openPopup();
+                    L.tileLayer('$tileUrl', { attribution: '$attribution', maxZoom: 19 }).addTo(map);
+                    L.marker([35.6586, 139.7454]).addTo(map);
                 </script>
             </body>
             </html>

@@ -297,6 +297,9 @@
     var marker = null;
     var tileLayer = null;
     var compassArrow = null;
+    var compassControl = null;
+    var zoomControl = null;
+    var mapButtons = { compass: true, zoomIn: true, zoomOut: true };
     var locPopup = null;
     var locPopupLatLng = null;
     var routeMode = false;
@@ -375,6 +378,19 @@
         maxZoom: s.maxZoom,
         attribution: s.attr
       }).addTo(map);
+    };
+
+    function applyMapButtons() {
+      var c = document.querySelector('.compass-btn');
+      if (c) c.style.display = mapButtons.compass ? 'flex' : 'none';
+      var zi = document.querySelector('.leaflet-control-zoom-in');
+      if (zi) zi.style.display = mapButtons.zoomIn ? 'flex' : 'none';
+      var zo = document.querySelector('.leaflet-control-zoom-out');
+      if (zo) zo.style.display = mapButtons.zoomOut ? 'flex' : 'none';
+    }
+    window.setMapButtons = function (compass, zoomIn, zoomOut) {
+      mapButtons = { compass: !!compass, zoomIn: !!zoomIn, zoomOut: !!zoomOut };
+      applyMapButtons();
     };
 
     window.setPopupSize = function (size) {
@@ -660,7 +676,8 @@
           return btn;
         }
       });
-      map.addControl(new Compass());
+      compassControl = new Compass();
+      map.addControl(compassControl);
       map.on('rotate', updateCompass);
       updateCompass();
     }
@@ -771,7 +788,9 @@
 
       addCompassControl();
       // Zoom sits on the right, directly under the compass.
-      L.control.zoom({ position: 'topright' }).addTo(map);
+      zoomControl = L.control.zoom({ position: 'topright' });
+      zoomControl.addTo(map);
+      applyMapButtons();
 
       setTimeout(function() {
         if (map) {

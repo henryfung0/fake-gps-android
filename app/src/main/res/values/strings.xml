@@ -219,6 +219,14 @@
     <string name="map_style_dark">Dark</string>
     <string name="map_style_topo">Topo</string>
     <string name="map_style_satellite">Satellite</string>
+    <string name="settings_map_buttons">🔘 Map buttons</string>
+    <string name="map_button_compass">🧭 Compass</string>
+    <string name="map_button_zoom_in">➕ Zoom in</string>
+    <string name="map_button_zoom_out">➖ Zoom out</string>
+    <string name="map_button_current_location">◎ Back to current location</string>
+    <string name="map_button_favorite">★ Favorite</string>
+    <string name="map_button_history">🕘 History</string>
+    <string name="map_button_postcards">✉️ Show postcards</string>
     <string name="settings_popup_size">🗺️ Popup size</string>
     <string name="popup_size_small">Small</string>
     <string name="popup_size_medium">Medium</string>
