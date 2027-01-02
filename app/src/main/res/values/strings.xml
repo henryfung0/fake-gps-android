@@ -238,6 +238,9 @@
     <string name="postcard_show_collected">☐ Collected</string>
     <string name="postcard_show_fly">✈ Fly there</string>
     <string name="postcard_show_report">⚠ Report error</string>
+    <string name="badge_pos_hide">Hide</string>
+    <string name="badge_pos_left">Left</string>
+    <string name="badge_pos_right">Right</string>
     <string name="settings_postcard_always_hide">🚫 Always hide categories</string>
     <string name="settings_map_buttons">🔘 Map buttons</string>
     <string name="map_button_compass">🧭 Compass</string>

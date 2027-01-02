@@ -1061,11 +1061,55 @@ class SettingsActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(24) }
         })
+        // Category / source / favorite badges: Hide, Left or Right.
         for ((key, labelRes) in listOf(
-            "image" to R.string.postcard_show_image,
             "category" to R.string.postcard_show_category,
             "source" to R.string.postcard_show_source,
-            "favorite" to R.string.postcard_show_favorite,
+            "favorite" to R.string.postcard_show_favorite
+        )) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+            row.addView(TextView(this).apply {
+                text = getString(labelRes)
+                textSize = 15f
+                setTextColor(getColor(R.color.text_primary))
+                layoutParams = LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            val posButtons = mutableMapOf<String, Button>()
+            for ((pos, posRes) in listOf(
+                "hide" to R.string.badge_pos_hide,
+                "left" to R.string.badge_pos_left,
+                "right" to R.string.badge_pos_right
+            )) {
+                val btn = Button(this).apply {
+                    text = getString(posRes)
+                    textSize = 13f
+                    minWidth = 0
+                    minimumWidth = 0
+                    layoutParams = LinearLayout.LayoutParams(dp(62), dp(40))
+                        .apply { marginStart = dp(6) }
+                    setOnClickListener {
+                        MockLocationState.savePostcardBadgePosition(
+                            this@SettingsActivity, key, pos)
+                        for ((p2, b2) in posButtons) styleButton(b2, primary = p2 == pos)
+                        buildPostcardPreview()
+                    }
+                }
+                posButtons[pos] = btn
+                row.addView(btn)
+            }
+            val current = MockLocationState.loadPostcardBadgePosition(this, key)
+            for ((p2, b2) in posButtons) styleButton(b2, primary = p2 == current)
+            content.addView(row)
+        }
+        for ((key, labelRes) in listOf(
+            "image" to R.string.postcard_show_image,
             "name_coordinate" to R.string.postcard_show_name_coordinate,
             "date" to R.string.postcard_show_date,
             "details" to R.string.postcard_show_details,
@@ -1156,38 +1200,38 @@ class SettingsActivity : Activity() {
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
             })
-            val badges = LinearLayout(this).apply {
+            fun badgeStack(endSide: Boolean) = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.START }
+                ).apply {
+                    gravity = android.view.Gravity.TOP or
+                        if (endSide) android.view.Gravity.END else android.view.Gravity.START
+                }
             }
-            if (show("category")) badges.addView(TextView(this).apply {
-                text = "🐱"; textSize = 14f
-                setBackgroundResource(R.drawable.bg_chip)
-                setPadding(dp(6), dp(3), dp(6), dp(3))
-            })
-            if (show("source")) badges.addView(TextView(this).apply {
-                text = "◎"; textSize = 14f
-                setBackgroundResource(R.drawable.bg_chip)
-                setPadding(dp(6), dp(3), dp(6), dp(3))
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(4) }
-            })
-            imgBox.addView(badges)
-            if (show("favorite")) imgBox.addView(TextView(this).apply {
-                text = "☆"; textSize = 20f
-                setTextColor(0xFFD97706.toInt())
-                setBackgroundResource(R.drawable.bg_chip)
-                setPadding(dp(8), dp(2), dp(8), dp(2))
-                layoutParams = android.widget.FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.END }
-            })
+            val leftBadges = badgeStack(false)
+            val rightBadges = badgeStack(true)
+            fun addBadge(key: String, label: String, size: Float) {
+                val pos = MockLocationState.loadPostcardBadgePosition(this, key)
+                if (pos == "hide") return
+                val stack = if (pos == "right") rightBadges else leftBadges
+                stack.addView(TextView(this).apply {
+                    text = label; textSize = size
+                    if (key == "favorite") setTextColor(0xFFD97706.toInt())
+                    setBackgroundResource(R.drawable.bg_chip)
+                    setPadding(dp(6), dp(3), dp(6), dp(3))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { if (stack.childCount > 0) topMargin = dp(4) }
+                })
+            }
+            addBadge("category", "🐱", 14f)
+            addBadge("source", "◎", 14f)
+            addBadge("favorite", "☆", 20f)
+            imgBox.addView(leftBadges)
+            imgBox.addView(rightBadges)
             card.addView(imgBox)
         }
         if (show("name_coordinate")) card.addView(TextView(this).apply {

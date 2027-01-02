@@ -1706,6 +1706,8 @@ class PostcardsActivity : Activity() {
         val cardBg: GradientDrawable,
         val imageBox: FrameLayout,
         val image: ImageView,
+        val leftBadges: LinearLayout,
+        val rightBadges: LinearLayout,
         val catBadge: FrameLayout,
         val catIcon: ImageView,
         val catEmoji: TextView,
@@ -1780,7 +1782,6 @@ class PostcardsActivity : Activity() {
         }
         catBadge.addView(catIcon)
         catBadge.addView(catEmoji)
-        leftBadges.addView(catBadge)
 
         val srcBadge = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(30), dp(22)).apply {
@@ -1805,8 +1806,14 @@ class PostcardsActivity : Activity() {
         }
         srcBadge.addView(srcIcon)
         srcBadge.addView(srcEmoji)
-        leftBadges.addView(srcBadge)
+        val rightBadges = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { gravity = Gravity.TOP or Gravity.END }
+        }
         imageBox.addView(leftBadges)
+        imageBox.addView(rightBadges)
 
         val stamp = TextView(this).apply {
             textSize = 7f
@@ -1832,12 +1839,9 @@ class PostcardsActivity : Activity() {
             includeFontPadding = false
             background = badgeBackground(false)
             clipToOutline = true
-            layoutParams = FrameLayout.LayoutParams(dp(32), dp(28)).apply {
-                gravity = Gravity.TOP or Gravity.END
-            }
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(28))
             isClickable = true
         }
-        imageBox.addView(starBtn)
 
         // Drag overlay: 🚫 Not interested banner fading in while dragging.
         val niOverlay = TextView(this).apply {
@@ -1961,7 +1965,7 @@ class PostcardsActivity : Activity() {
         content.addView(footRow)
 
         root.tag = CellHolder(
-            root, cardBg, imageBox, image, catBadge, catIcon, catEmoji,
+            root, cardBg, imageBox, image, leftBadges, rightBadges, catBadge, catIcon, catEmoji,
             srcBadge, srcIcon, srcEmoji, stamp, content, coordText, addedText,
             detailsToggle, detailsBox, sourceText, tzText, reportBtn,
             collectedToggle, starBtn, niOverlay, flyBtn
@@ -2081,9 +2085,24 @@ class PostcardsActivity : Activity() {
         fun showEl(key: String) =
             if (MockLocationState.loadPostcardShow(this, key)) View.VISIBLE else View.GONE
         holder.imageBox.visibility = showEl("image")
-        holder.catBadge.visibility = showEl("category")
-        holder.srcBadge.visibility = showEl("source")
-        holder.starBtn.visibility = showEl("favorite")
+        // Badges Hide/Left/Right (Settings -> Postcard): rebuild the
+        // left/right stacks in category, source, favorite order.
+        holder.leftBadges.removeAllViews()
+        holder.rightBadges.removeAllViews()
+        for ((key, badge) in listOf(
+            "category" to holder.catBadge,
+            "source" to holder.srcBadge,
+            "favorite" to holder.starBtn
+        )) {
+            val pos = MockLocationState.loadPostcardBadgePosition(this, key)
+            badge.visibility = if (pos == "hide") View.GONE else View.VISIBLE
+            val stack = if (pos == "right") holder.rightBadges else holder.leftBadges
+            val lp = badge.layoutParams as? LinearLayout.LayoutParams
+                ?: LinearLayout.LayoutParams(dp(30), dp(22))
+            lp.topMargin = if (stack.childCount > 0) dp(2) else 0
+            badge.layoutParams = lp
+            stack.addView(badge)
+        }
         holder.coordText.visibility = showEl("name_coordinate")
         holder.addedText.visibility = showEl("date")
         holder.detailsToggle.visibility = showEl("details")
@@ -2182,7 +2201,8 @@ class PostcardsActivity : Activity() {
         // Respect Settings -> Postcard "Source badge" hide toggle too
         // (left badges: category + source; right: favorite star).
         holder.srcBadge.visibility =
-            if (showSrc && MockLocationState.loadPostcardShow(this, "source"))
+            if (showSrc &&
+                MockLocationState.loadPostcardBadgePosition(this, "source") != "hide")
                 View.VISIBLE else View.GONE
         if (showSrc) {
             holder.srcBadge.contentDescription = card.source.ifEmpty { srcDom }

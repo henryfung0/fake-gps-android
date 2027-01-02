@@ -229,6 +229,23 @@ object MockLocationState {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putBoolean("postcard_show_$key", show).apply()
     }
+    /** Badge position for category/source/favorite: hide, left or right.
+     *  Defaults: category/source left, favorite right. Migrates the old
+     *  show/hide toggle (off -> hide). */
+    fun loadPostcardBadgePosition(context: Context, key: String): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val pos = prefs.getString("postcard_badge_pos_$key", null)
+        if (pos in listOf("hide", "left", "right")) return pos!!
+        if (!prefs.getBoolean("postcard_show_$key", true)) return "hide"
+        return if (key == "favorite") "right" else "left"
+    }
+    fun savePostcardBadgePosition(context: Context, key: String, pos: String) {
+        if (pos !in listOf("hide", "left", "right")) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString("postcard_badge_pos_$key", pos)
+            .putBoolean("postcard_show_$key", pos != "hide")
+            .apply()
+    }
     // Categories always hidden in the Postcards grid, whatever the
     // Category filter in the Postcards menu says.
     fun loadAlwaysHideCategories(context: Context): Set<String> =
