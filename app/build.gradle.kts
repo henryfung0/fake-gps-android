@@ -16,8 +16,8 @@ android {
         applicationId = "com.example.fakegps"
         minSdk = 24
         targetSdk = 33
-        versionCode = 17
-        versionName = "1.8.7"
+        versionCode = 18
+        versionName = "1.8.8"
 
         val escapedDsn = sentryDsn.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "SENTRY_DSN", "\"$escapedDsn\"")

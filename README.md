@@ -18,6 +18,7 @@ Releases are built automatically by CI when a `v*` tag is pushed.
 - 🗺️ **Map-based location picker** — tap the map or drag the pin to select coordinates (Leaflet in a WebView, OpenStreetMap tiles)
 - 🔍 **Address search** — look up places by name using Nominatim (OpenStreetMap)
 - 🕹️ **Floating joystick** — after Start mocking, a blue floating button appears over other apps (needs "draw over other apps" permission); tap to expand a joystick pad and drag to walk in any direction at 6/12/25/50 km/h, jump straight to a ★ favorite coordinate (same postcard image/category/spot-background rows as Map Favorites), tap **Collected** at a favorite to mark it collected and leave Favorites (tap again to revert), tap **⏭ Next favorite** to hop to the next favorite, or stop mocking without reopening the app; Settings → Joystick has a live preview (same overlay code), floating-icon choice, and show/hide checkboxes for every panel element
+- 🗺️ **Map popup & point** — tapping the Map shows a white popup (no triangle tip) above a coloured point with a white ring; Settings → Map Popup previews it at the top and lets you pick the point colour (blue/green/red/purple/orange/black) and tick which parts show — name, coordinate, copy, favorite, postcard, and distance
 - ⭐ **Favorite locations** — save places as chips; tap to jump to one, long-press to remove
 - 📝 **Manual coordinates** — enter latitude/longitude directly with validation
 - ▶️ **One-tap start/stop** — foreground service keeps mock location active while the app is minimized, with a Stop action in the notification

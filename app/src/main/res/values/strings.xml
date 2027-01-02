@@ -219,13 +219,14 @@
     <string name="map_style_dark">Dark</string>
     <string name="map_style_topo">Topo</string>
     <string name="map_style_satellite">Satellite</string>
-    <string name="settings_popup_arrow_color">▼ Arrow color</string>
+    <string name="settings_map_point_color">🔵 Map point color</string>
     <string name="settings_popup_show">👁️ Show in popup</string>
     <string name="popup_show_name">Name</string>
     <string name="popup_show_coordinate">Coordinate</string>
     <string name="popup_show_copy">⧉ Copy button</string>
     <string name="popup_show_favorite">★ Favorite button</string>
     <string name="popup_show_postcard">✉️ Postcard</string>
+    <string name="popup_show_distance">Distance</string>
     <string name="settings_postcard_show">👁️ Show on postcard</string>
     <string name="postcard_show_image">🖼️ Image</string>
     <string name="postcard_show_category">Category badge</string>

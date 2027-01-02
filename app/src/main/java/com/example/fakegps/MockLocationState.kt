@@ -201,17 +201,18 @@ object MockLocationState {
             .apply()
     }
 
-    val POPUP_ARROW_COLORS = listOf("white", "black", "blue", "green", "red", "purple")
-    fun loadPopupArrowColor(context: Context): String {
+    // Colour of the point on the Map (coloured dot, white ring).
+    val MAP_POINT_COLORS = listOf("blue", "green", "red", "purple", "orange", "black")
+    fun loadMapPointColor(context: Context): String {
         val c = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString("popup_arrow_color", "white") ?: "white"
-        return if (c in POPUP_ARROW_COLORS) c else "white"
+            .getString("map_point_color", "blue") ?: "blue"
+        return if (c in MAP_POINT_COLORS) c else "blue"
     }
-    fun savePopupArrowColor(context: Context, color: String) {
+    fun saveMapPointColor(context: Context, color: String) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putString("popup_arrow_color", color).apply()
+            .edit().putString("map_point_color", color).apply()
     }
-    // name / coordinate / copy / favorite / postcard visibility in Map popup.
+    // name / coordinate / copy / favorite / postcard / distance visibility in Map popup.
     fun loadPopupShow(context: Context, key: String): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean("popup_show_$key", true)

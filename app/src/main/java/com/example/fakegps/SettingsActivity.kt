@@ -562,7 +562,8 @@ class SettingsActivity : Activity() {
                         tap: false, touchZoom: false
                     });
                     L.tileLayer('$tileUrl', { attribution: '$attribution', maxZoom: 19 }).addTo(map);
-                    L.marker([35.6586, 139.7454]).addTo(map);
+                    var pc = {blue:'#2563eb',green:'#16a34a',red:'#dc2626',purple:'#9333ea',orange:'#ea580c',black:'#0f172a'}['${MockLocationState.loadMapPointColor(this)}'] || '#2563eb';
+                    L.marker([35.6586, 139.7454], { icon: L.divIcon({ className: '', html: '<div style="width:18px;height:18px;border-radius:50%;background:' + pc + ';border:3px solid #ffffff;box-shadow:0 1px 5px rgba(0,0,0,0.45);box-sizing:border-box;"></div>', iconSize: [18,18], iconAnchor: [9,9] }) }).addTo(map);
                 </script>
             </body>
             </html>
@@ -570,7 +571,7 @@ class SettingsActivity : Activity() {
     }
 
     private lateinit var popupPreviewContainer: LinearLayout
-    private val popupArrowButtons = mutableMapOf<String, Button>()
+    private val mapPointButtons = mutableMapOf<String, Button>()
 
     private fun buildMapPopupContent(content: LinearLayout) {
         // Preview first, at the top of the Map Popup box.
@@ -625,9 +626,9 @@ class SettingsActivity : Activity() {
         }
         content.addView(popupSizeRow)
 
-        // Arrow (popup tip) color
+        // Map point colour (dot with white ring; no popup triangle)
         content.addView(TextView(this).apply {
-            text = getString(R.string.settings_popup_arrow_color)
+            text = getString(R.string.settings_map_point_color)
             textSize = 16f
             setTextColor(getColor(R.color.text_primary))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -635,38 +636,38 @@ class SettingsActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(24) }
         })
-        val arrowRow = LinearLayout(this).apply {
+        val pointRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }
         }
-        popupArrowButtons.clear()
-        val arrowColors = listOf(
-            "white" to 0xFFFFFFFF.toInt(), "black" to 0xFF0F172A.toInt(),
+        mapPointButtons.clear()
+        val pointColors = listOf(
             "blue" to 0xFF2563EB.toInt(), "green" to 0xFF16A34A.toInt(),
-            "red" to 0xFFDC2626.toInt(), "purple" to 0xFF9333EA.toInt()
+            "red" to 0xFFDC2626.toInt(), "purple" to 0xFF9333EA.toInt(),
+            "orange" to 0xFFEA580C.toInt(), "black" to 0xFF0F172A.toInt()
         )
-        for ((key, color) in arrowColors) {
+        for ((key, color) in pointColors) {
             val b = Button(this).apply {
-                text = "▼"
+                text = "●"
                 textSize = 18f
                 setTextColor(color)
                 layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-                    if (key != "white") marginStart = dp(8)
+                    if (key != "blue") marginStart = dp(8)
                 }
                 styleButton(this)
                 setOnClickListener {
-                    MockLocationState.savePopupArrowColor(this@SettingsActivity, key)
-                    refreshPopupArrowButtons()
+                    MockLocationState.saveMapPointColor(this@SettingsActivity, key)
+                    refreshMapPointButtons()
                     buildPopupPreview()
                 }
             }
-            popupArrowButtons[key] = b
-            arrowRow.addView(b)
+            mapPointButtons[key] = b
+            pointRow.addView(b)
         }
-        content.addView(arrowRow)
-        refreshPopupArrowButtons()
+        content.addView(pointRow)
+        refreshMapPointButtons()
 
         // Show / hide popup parts
         content.addView(TextView(this).apply {
@@ -683,7 +684,8 @@ class SettingsActivity : Activity() {
             "coordinate" to R.string.popup_show_coordinate,
             "copy" to R.string.popup_show_copy,
             "favorite" to R.string.popup_show_favorite,
-            "postcard" to R.string.popup_show_postcard
+            "postcard" to R.string.popup_show_postcard,
+            "distance" to R.string.popup_show_distance
         )) {
             content.addView(CheckBox(this).apply {
                 text = getString(labelRes)
@@ -701,12 +703,12 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun refreshPopupArrowButtons() {
-        val current = MockLocationState.loadPopupArrowColor(this)
-        for ((key, b) in popupArrowButtons) styleButton(b, primary = key == current)
+    private fun refreshMapPointButtons() {
+        val current = MockLocationState.loadMapPointColor(this)
+        for ((key, b) in mapPointButtons) styleButton(b, primary = key == current)
     }
 
-    // Native mock of the real Map popup: same size scale, arrow color,
+    // Native mock of the real Map popup: same size scale, point colour,
     // and show/hide parts, so the preview matches what the Map shows.
     private fun buildPopupPreview() {
         if (!::popupPreviewContainer.isInitialized) return
@@ -763,7 +765,7 @@ class SettingsActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(6) }
         })
-        box.addView(TextView(this).apply {
+        if (show("distance")) box.addView(TextView(this).apply {
             text = "Distance: 1.23km"
             textSize = 12f * scale
             setTextColor(getColor(R.color.text_secondary))
@@ -772,22 +774,27 @@ class SettingsActivity : Activity() {
             ).apply { topMargin = dp(4) }
         })
         popupPreviewContainer.addView(box)
-        val arrowColor = when (MockLocationState.loadPopupArrowColor(this)) {
-            "black" -> 0xFF0F172A.toInt()
-            "blue" -> 0xFF2563EB.toInt()
+        // No triangle: the point on the Map sits under the popup box —
+        // coloured dot with a white ring, same as the real Map marker.
+        val pointColor = when (MockLocationState.loadMapPointColor(this)) {
             "green" -> 0xFF16A34A.toInt()
             "red" -> 0xFFDC2626.toInt()
             "purple" -> 0xFF9333EA.toInt()
-            else -> 0xFFFFFFFF.toInt()
+            "orange" -> 0xFFEA580C.toInt()
+            "black" -> 0xFF0F172A.toInt()
+            else -> 0xFF2563EB.toInt()
         }
-        popupPreviewContainer.addView(TextView(this).apply {
-            text = "▼"
-            textSize = 22f * scale
-            gravity = android.view.Gravity.CENTER
-            setTextColor(arrowColor)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(-6) }
+        val pointSize = dp((20 * scale).toInt())
+        popupPreviewContainer.addView(View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(pointColor)
+                setStroke(dp(3), 0xFFFFFFFF.toInt())
+            }
+            layoutParams = LinearLayout.LayoutParams(pointSize, pointSize).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                topMargin = dp(8)
+            }
         })
     }
 

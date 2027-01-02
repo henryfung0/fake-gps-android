@@ -1071,12 +1071,13 @@ class MainActivity : Activity() {
     private fun applyPopupSettings() {
         if (!::mapWebView.isInitialized) return
         val payload = JSONObject()
-            .put("arrowColor", MockLocationState.loadPopupArrowColor(this))
+            .put("pointColor", MockLocationState.loadMapPointColor(this))
             .put("showName", MockLocationState.loadPopupShow(this, "name"))
             .put("showCoordinate", MockLocationState.loadPopupShow(this, "coordinate"))
             .put("showCopy", MockLocationState.loadPopupShow(this, "copy"))
             .put("showFavorite", MockLocationState.loadPopupShow(this, "favorite"))
             .put("showPostcard", MockLocationState.loadPopupShow(this, "postcard"))
+            .put("showDistance", MockLocationState.loadPopupShow(this, "distance"))
         mapWebView.evaluateJavascript(
             "if(window.setPopupSettings)setPopupSettings($payload);", null
         )
