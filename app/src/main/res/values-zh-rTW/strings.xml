@@ -275,4 +275,39 @@
     <string name="history_delete_all_title">刪除全部記錄？</string>
     <string name="history_delete_all_message">這會刪除所有已儲存路線、最近路線和最近座標，無法復原。</string>
     <string name="toast_history_deleted">記錄已刪除</string>
+
+    <!-- Health Connect steps (Settings -> Steps) -->
+    <string name="settings_category_steps">👣 步數</string>
+    <string name="steps_explain">將步數加入 Health Connect。先喺 Pikmin Bloom 揀 設定 → 私隱與步數 → 步數 → Health Connect（Android 14+），並按 Pikmin 要求連結 Google Health 等活動 app。呢度係新增步數記錄，唔會取代你真實嘅步數。</string>
+    <string name="steps_status_title">Health Connect</string>
+    <string name="steps_status_checking">檢查緊 Health Connect…</string>
+    <string name="steps_status_granted">✅ Health Connect 已準備好 — 步數讀寫權限已授予。</string>
+    <string name="steps_status_not_granted">Health Connect 可用，但未授予步數權限。</string>
+    <string name="steps_status_install">要先喺呢部手機安裝或更新 Health Connect。</string>
+    <string name="steps_status_unavailable">呢部手機冇 Health Connect（Android 9+ 要裝 Health Connect app，Android 14+ 內置）。</string>
+    <string name="steps_grant_permission">授予步數權限</string>
+    <string name="steps_open_health_connect">開啟 Health Connect</string>
+    <string name="steps_open_failed">開唔到 Health Connect</string>
+    <string name="steps_permission_failed">開唔到 Health Connect 權限畫面</string>
+    <string name="steps_count_title">👣 要加幾多步</string>
+    <string name="steps_minutes_title">分散喺幾多分鐘（到而家為止）</string>
+    <string name="steps_minutes_explain">步數會以每 5 分鐘一段寫入，好似行緊路咁。約 100 步/分鐘係正常步行速度 — 1,000 步 ≈ 10 分鐘，10,000 步 ≈ 100 分鐘。如果時間跨過午夜，部分步數會計入琴日。</string>
+    <string name="steps_preview">👣 %1$s 步</string>
+    <string name="steps_cadence">分散 %1$d 分鐘 · 約 %2$d 步/分鐘</string>
+    <string name="steps_cadence_too_fast">⚠️ 快過跑步 — 請分散多啲分鐘。</string>
+    <string name="steps_add">➕ 加步數入 Health Connect</string>
+    <string name="steps_enter_number">先輸入步數</string>
+    <string name="steps_added">已加 %1$s 步（分散 %2$d 分鐘）。開 Pikmin Bloom 等佢同步，可能要等一陣。</string>
+    <string name="steps_add_failed">加入失敗：%1$s</string>
+    <string name="steps_today_title">今日 Health Connect</string>
+    <string name="steps_today_value">今日總步數：%1$s 步\n今日由呢個 app 加入：%2$s 步</string>
+    <string name="steps_today_unknown">今日總步數：—（先授予權限）</string>
+    <string name="steps_refresh_today">🔄 重新整理今日總數</string>
+    <string name="steps_undo_last">↩ 撤銷上次加入</string>
+    <string name="steps_undo_last_count">↩ 撤銷上次加入（%1$s 步）</string>
+    <string name="steps_undone">已由 Health Connect 移除上次加入嘅步數。Pikmin 可能已經計咗，喺度移除唔可以喺遊戲入面拎返。</string>
+    <string name="steps_undo_failed">撤銷失敗 — 記錄可能已經唔存在</string>
+    <string name="steps_warning">注意：Health Connect 會按來源優先次序去重疊步數（Health Connect → 管理資料 → 資料來源與優先次序 → 活動），其他 app 同一時間寫步數可能會遮住部分。Pikmin 同步可能好慢或會過濾記錄，建議先用 100 步試。假步數/假定位可能違反遊戲規則，有封號風險。</string>
+    <string name="steps_rationale_title">👣 步數權限</string>
+    <string name="steps_rationale_body">Fake GPS 只會為 設定 → 步數 功能要求 Health Connect 步數讀寫權限：寫入你要求加入嘅步數、讀取今日總數俾你睇、你撳撤銷時刪除呢個 app 加入嘅記錄。步數資料只留喺你手機嘅 Health Connect，呢個 app 唔會上載去任何地方。</string>
 </resources>

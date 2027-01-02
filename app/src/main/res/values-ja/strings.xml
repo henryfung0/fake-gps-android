@@ -280,4 +280,39 @@
     <string name="history_delete_all_title">履歴をすべて削除しますか？</string>
     <string name="history_delete_all_message">保存したルート、最近のルート、最近の座標をすべて削除します。元に戻せません。</string>
     <string name="toast_history_deleted">履歴を削除しました</string>
+
+    <!-- Health Connect steps (Settings -> Steps) -->
+    <string name="settings_category_steps">👣 歩数</string>
+    <string name="steps_explain">Health Connect に歩数を追加します。先に Pikmin Bloom で 設定 → プライバシーと歩数 → 歩数 → Health Connect（Android 14+）を選び、Pikmin の案内どおり Google Health などの活動アプリを連携してください。これは歩数レコードの追加で、実際の歩数を置き換えるものではありません。</string>
+    <string name="steps_status_title">Health Connect</string>
+    <string name="steps_status_checking">Health Connect を確認中…</string>
+    <string name="steps_status_granted">✅ Health Connect 準備完了 — 歩数の読み書き権限が許可されています。</string>
+    <string name="steps_status_not_granted">Health Connect は利用できますが、歩数権限がまだ許可されていません。</string>
+    <string name="steps_status_install">先にこの端末で Health Connect をインストールまたは更新してください。</string>
+    <string name="steps_status_unavailable">この端末では Health Connect を利用できません（Android 9+ は Health Connect アプリ、Android 14+ は内蔵）。</string>
+    <string name="steps_grant_permission">歩数権限を許可</string>
+    <string name="steps_open_health_connect">Health Connect を開く</string>
+    <string name="steps_open_failed">Health Connect を開けませんでした</string>
+    <string name="steps_permission_failed">Health Connect の権限画面を開けませんでした</string>
+    <string name="steps_count_title">👣 追加する歩数</string>
+    <string name="steps_minutes_title">何分間に分散するか（現在まで）</string>
+    <string name="steps_minutes_explain">歩数は歩いているように 5 分ごとの区間で書き込まれます。約 100 歩/分が通常の歩行ペースです — 1,000 歩 ≈ 10 分、10,000 歩 ≈ 100 分。深夜 0 時をまたぐと、一部は昨日の歩数になります。</string>
+    <string name="steps_preview">👣 %1$s 歩</string>
+    <string name="steps_cadence">%1$d 分間に分散 · 約 %2$d 歩/分</string>
+    <string name="steps_cadence_too_fast">⚠️ ランニングより速いペースです — もっと長い時間に分散してください。</string>
+    <string name="steps_add">➕ Health Connect に歩数を追加</string>
+    <string name="steps_enter_number">先に歩数を入力してください</string>
+    <string name="steps_added">%1$s 歩を %2$d 分間に分散して追加しました。Pikmin Bloom を開いて同期を待ってください（時間がかかる場合があります）。</string>
+    <string name="steps_add_failed">追加に失敗しました：%1$s</string>
+    <string name="steps_today_title">今日の Health Connect</string>
+    <string name="steps_today_value">今日の合計：%1$s 歩\n今日このアプリが追加：%2$s 歩</string>
+    <string name="steps_today_unknown">今日の合計：—（先に権限を許可）</string>
+    <string name="steps_refresh_today">🔄 今日の合計を更新</string>
+    <string name="steps_undo_last">↩ 前回の追加を取り消す</string>
+    <string name="steps_undo_last_count">↩ 前回の追加を取り消す（%1$s 歩）</string>
+    <string name="steps_undone">前回の追加を Health Connect から削除しました。Pikmin がすでに数えている場合、ゲーム内では取り消せません。</string>
+    <string name="steps_undo_failed">取り消しに失敗しました — レコードはすでに削除されている可能性があります</string>
+    <string name="steps_warning">注意：Health Connect はソース優先順位で重複歩数を調整します（Health Connect → データ管理 → データソースと優先順位 → アクティビティ）。同じ時間に他のアプリが歩数を書くと一部が隠れる場合があります。Pikmin の同期は遅い、またはレコードがフィルタされる場合があるので、まず 100 歩で試してください。偽の歩数/位置はゲーム規約違反となり、アカウントのリスクがあります。</string>
+    <string name="steps_rationale_title">👣 歩数権限</string>
+    <string name="steps_rationale_body">Fake GPS が Health Connect の歩数読み書き権限を求めるのは 設定 → 歩数 機能のためだけです：あなたが追加を依頼した歩数の書き込み、今日の合計表示のための読み取り、取り消し時にこのアプリが追加したレコードの削除。歩数データは端末内の Health Connect に留まり、このアプリがどこかへアップロードすることはありません。</string>
 </resources>

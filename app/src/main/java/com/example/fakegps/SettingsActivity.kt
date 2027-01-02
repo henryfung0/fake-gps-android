@@ -8,13 +8,17 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.text.Editable
+import android.text.InputType
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -34,13 +38,14 @@ import java.nio.charset.StandardCharsets
 /**
  * Third tab: settings with sub-tabs for each category.
  * Top row: Map | Postcards | Settings (main navigation)
- * Second row: General | Map | Map Popup | Route | Favorite | Postcard | Joystick (settings categories)
+ * Second row: General | Map | Map Popup | Route | Favorite | Postcard | Joystick | Steps (settings categories)
  */
 class SettingsActivity : Activity() {
 
     companion object {
         private const val TAG = "SettingsActivity"
         private const val BASE = "https://henrypc.vercel.app"
+        private const val REQ_HEALTH_PERMISSIONS = 4711
     }
 
     // Main tabs (top row)
@@ -64,7 +69,8 @@ class SettingsActivity : Activity() {
         ROUTE(R.string.settings_category_route, "🚗"),
         FAVORITE(R.string.settings_category_favorite, "⭐"),
         POSTCARD(R.string.settings_category_postcard, "📮"),
-        JOYSTICK(R.string.settings_category_joystick, "🕹")
+        JOYSTICK(R.string.settings_category_joystick, "🕹"),
+        STEPS(R.string.settings_category_steps, "👣")
     }
 
     private lateinit var prefs: SharedPreferences
@@ -129,6 +135,15 @@ class SettingsActivity : Activity() {
             return
         }
         refresh()
+        if (currentSubTab == SubTab.STEPS) refreshSteps()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_HEALTH_PERMISSIONS) {
+            // Health Connect permission screen closed; re-check.
+            refreshSteps()
+        }
     }
 
     private fun buildUi() {
@@ -277,6 +292,7 @@ class SettingsActivity : Activity() {
                 SubTab.FAVORITE -> buildFavoriteContent(content)
                 SubTab.POSTCARD -> buildPostcardContent(content)
                 SubTab.JOYSTICK -> buildJoystickContent(content)
+                SubTab.STEPS -> buildStepsContent(content)
             }
         }
     }
@@ -286,6 +302,7 @@ class SettingsActivity : Activity() {
             currentSubTab = subTab
             updateSubTabSelection()
             refresh()
+            if (subTab == SubTab.STEPS) refreshSteps()
         }
     }
 
@@ -2115,6 +2132,375 @@ class SettingsActivity : Activity() {
             joystickPanelPreviewContainer.removeAllViews()
             joystickPanelPreviewContainer.addView(
                 JoystickOverlay.buildPanelPreview(this))
+        }
+    }
+
+    // ============ STEPS (Health Connect) ============
+    private lateinit var stepsPreviewLabel: TextView
+    private lateinit var stepsStatusLabel: TextView
+    private lateinit var stepsTodayLabel: TextView
+    private lateinit var stepsCadenceLabel: TextView
+    private lateinit var stepsInput: EditText
+    private lateinit var stepsMinutesInput: EditText
+    private lateinit var stepsPermissionBtn: Button
+    private lateinit var stepsAddBtn: Button
+    private lateinit var stepsUndoBtn: Button
+    private var stepsBusy = false
+    private var stepsGranted = false
+
+    private fun stepsHeading(content: LinearLayout, textRes: Int, top: Int = 24) {
+        content.addView(TextView(this).apply {
+            text = getString(textRes)
+            textSize = 16f
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(top) }
+        })
+    }
+
+    private fun stepsBody(content: LinearLayout, textRes: Int, top: Int = 8) {
+        content.addView(TextView(this).apply {
+            text = getString(textRes)
+            textSize = 13f
+            setTextColor(getColor(R.color.text_secondary))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(top) }
+        })
+    }
+
+    private fun stepsButton(
+        content: LinearLayout,
+        textRes: Int,
+        primary: Boolean = false,
+        top: Int = 12,
+        onClick: () -> Unit
+    ): Button {
+        val btn = Button(this).apply {
+            text = getString(textRes)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+            ).apply { topMargin = dp(top) }
+            styleButton(this, primary = primary)
+            setOnClickListener { onClick() }
+        }
+        content.addView(btn)
+        return btn
+    }
+
+    private fun buildStepsContent(content: LinearLayout) {
+        // Preview first, at the top (like the other sub-settings).
+        stepsHeading(content, R.string.settings_fav_preview, top = 0)
+        stepsPreviewLabel = TextView(this).apply {
+            textSize = 28f
+            gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.text_primary))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        content.addView(stepsPreviewLabel)
+        stepsCadenceLabel = TextView(this).apply {
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.text_secondary))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) }
+        }
+        content.addView(stepsCadenceLabel)
+
+        stepsBody(content, R.string.steps_explain, top = 16)
+
+        // Status + permission.
+        stepsHeading(content, R.string.steps_status_title)
+        stepsStatusLabel = TextView(this).apply {
+            textSize = 14f
+            setTextColor(getColor(R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        content.addView(stepsStatusLabel)
+        stepsPermissionBtn = stepsButton(
+            content, R.string.steps_grant_permission, primary = true
+        ) { requestStepsPermission() }
+        stepsButton(content, R.string.steps_open_health_connect) {
+            if (!HealthSteps.openHealthConnect(this)) {
+                Toast.makeText(
+                    this, R.string.steps_open_failed, Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+
+        // How many steps, spread over how many minutes.
+        stepsHeading(content, R.string.steps_count_title)
+        stepsInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(MockLocationState.loadStepsCount(this@SettingsActivity).toString())
+            setSelectAllOnFocus(true)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+            ).apply { topMargin = dp(10) }
+        }
+        content.addView(stepsInput)
+
+        val presetRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        for (preset in listOf(100, 1000, 3000, 5000, 10000)) {
+            presetRow.addView(Button(this).apply {
+                text = "%,d".format(preset)
+                textSize = 13f
+                minWidth = 0
+                minimumWidth = 0
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+                    .apply { marginEnd = dp(6) }
+                styleButton(this)
+                setOnClickListener {
+                    stepsInput.setText(preset.toString())
+                    // ~100 steps/min is a normal walking pace.
+                    stepsMinutesInput.setText(
+                        maxOf(1, (preset + 99) / 100).toString()
+                    )
+                }
+            })
+        }
+        content.addView(presetRow)
+
+        stepsHeading(content, R.string.steps_minutes_title)
+        stepsMinutesInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(MockLocationState.loadStepsMinutes(this@SettingsActivity).toString())
+            setSelectAllOnFocus(true)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+            ).apply { topMargin = dp(10) }
+        }
+        content.addView(stepsMinutesInput)
+        stepsBody(content, R.string.steps_minutes_explain)
+
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) { updateStepsPreview() }
+        }
+        stepsInput.addTextChangedListener(watcher)
+        stepsMinutesInput.addTextChangedListener(watcher)
+
+        stepsAddBtn = stepsButton(
+            content, R.string.steps_add, primary = true, top = 20
+        ) { addStepsNow() }
+
+        // Today total + undo last add.
+        stepsHeading(content, R.string.steps_today_title)
+        stepsTodayLabel = TextView(this).apply {
+            textSize = 14f
+            setTextColor(getColor(R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        content.addView(stepsTodayLabel)
+        stepsButton(content, R.string.steps_refresh_today) { refreshSteps() }
+        stepsUndoBtn = stepsButton(content, R.string.steps_undo_last) {
+            undoLastSteps()
+        }
+        stepsBody(content, R.string.steps_warning)
+
+        updateStepsPreview()
+        refreshSteps()
+    }
+
+    private fun stepsInputValue(input: EditText, fallback: Int): Int =
+        input.text.toString().trim().toIntOrNull() ?: fallback
+
+    private fun updateStepsPreview() {
+        if (!::stepsPreviewLabel.isInitialized) return
+        val steps = stepsInputValue(stepsInput, 0)
+            .coerceIn(0, HealthSteps.MAX_STEPS)
+        val minutes = stepsInputValue(stepsMinutesInput, 1)
+            .coerceIn(1, HealthSteps.MAX_MINUTES)
+        stepsPreviewLabel.text = getString(R.string.steps_preview, "%,d".format(steps))
+        val perMinute = if (minutes > 0) steps / minutes else 0
+        stepsCadenceLabel.text = getString(
+            R.string.steps_cadence, minutes, perMinute
+        ) + if (perMinute > 180) {
+            "\n" + getString(R.string.steps_cadence_too_fast)
+        } else {
+            ""
+        }
+        if (steps > 0) MockLocationState.saveStepsCount(this, steps)
+        MockLocationState.saveStepsMinutes(this, minutes)
+        updateStepsButtons()
+    }
+
+    private fun updateStepsButtons() {
+        if (!::stepsAddBtn.isInitialized) return
+        val steps = stepsInputValue(stepsInput, 0)
+        stepsAddBtn.isEnabled = !stepsBusy && stepsGranted && steps > 0
+        stepsPermissionBtn.isEnabled = !stepsBusy &&
+            HealthSteps.isAvailable(this) && !stepsGranted
+        val last = MockLocationState.loadLastStepsIds(this)
+        stepsUndoBtn.isEnabled = !stepsBusy && last.isNotEmpty()
+        stepsUndoBtn.text = if (last.isEmpty()) {
+            getString(R.string.steps_undo_last)
+        } else {
+            getString(
+                R.string.steps_undo_last_count,
+                "%,d".format(MockLocationState.loadLastStepsCount(this))
+            )
+        }
+    }
+
+    /** Re-check availability, permission and today's totals. */
+    private fun refreshSteps() {
+        if (!::stepsStatusLabel.isInitialized) return
+        when (HealthSteps.sdkStatus(this)) {
+            androidx.health.connect.client.HealthConnectClient.SDK_AVAILABLE -> {
+                stepsStatusLabel.text = getString(R.string.steps_status_checking)
+                HealthSteps.checkPermission(this) { granted ->
+                    stepsGranted = granted
+                    stepsStatusLabel.text = getString(
+                        if (granted) R.string.steps_status_granted
+                        else R.string.steps_status_not_granted
+                    )
+                    updateStepsButtons()
+                    if (granted) {
+                        HealthSteps.todayTotals(this) { totals ->
+                            stepsTodayLabel.text = if (totals == null) {
+                                getString(R.string.steps_today_unknown)
+                            } else {
+                                getString(
+                                    R.string.steps_today_value,
+                                    "%,d".format(totals.first),
+                                    "%,d".format(totals.second)
+                                )
+                            }
+                        }
+                    } else {
+                        stepsTodayLabel.text =
+                            getString(R.string.steps_today_unknown)
+                    }
+                }
+            }
+            androidx.health.connect.client.HealthConnectClient
+                .SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> {
+                stepsGranted = false
+                stepsStatusLabel.text =
+                    getString(R.string.steps_status_install)
+                stepsTodayLabel.text = getString(R.string.steps_today_unknown)
+                updateStepsButtons()
+            }
+            else -> {
+                stepsGranted = false
+                stepsStatusLabel.text =
+                    getString(R.string.steps_status_unavailable)
+                stepsTodayLabel.text = getString(R.string.steps_today_unknown)
+                updateStepsButtons()
+            }
+        }
+    }
+
+    private fun requestStepsPermission() {
+        if (!HealthSteps.isAvailable(this)) {
+            if (!HealthSteps.openHealthConnect(this)) {
+                Toast.makeText(
+                    this, R.string.steps_open_failed, Toast.LENGTH_LONG
+                ).show()
+            }
+            return
+        }
+        try {
+            val contract =
+                androidx.health.connect.client.PermissionController
+                    .createRequestPermissionResultContract()
+            startActivityForResult(
+                contract.createIntent(this, HealthSteps.PERMISSIONS),
+                REQ_HEALTH_PERMISSIONS
+            )
+        } catch (e: Exception) {
+            AppLog.warn("Health Connect permission request failed", e, tag = TAG)
+            Toast.makeText(
+                this, R.string.steps_permission_failed, Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun addStepsNow() {
+        if (stepsBusy) return
+        val steps = stepsInputValue(stepsInput, 0)
+            .coerceIn(0, HealthSteps.MAX_STEPS)
+        val minutes = stepsInputValue(stepsMinutesInput, 1)
+            .coerceIn(1, HealthSteps.MAX_MINUTES)
+        if (steps <= 0) {
+            Toast.makeText(this, R.string.steps_enter_number, Toast.LENGTH_SHORT)
+                .show()
+            return
+        }
+        stepsBusy = true
+        updateStepsButtons()
+        HealthSteps.addSteps(this, steps, minutes) { result, error ->
+            stepsBusy = false
+            if (result != null) {
+                MockLocationState.saveLastStepsAdd(
+                    this, result.recordIds, result.steps
+                )
+                Toast.makeText(
+                    this,
+                    getString(
+                        R.string.steps_added,
+                        "%,d".format(result.steps), result.minutes
+                    ),
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                Toast.makeText(
+                    this,
+                    getString(
+                        R.string.steps_add_failed,
+                        error?.message ?: ""
+                    ),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            updateStepsButtons()
+            refreshSteps()
+        }
+    }
+
+    private fun undoLastSteps() {
+        if (stepsBusy) return
+        val ids = MockLocationState.loadLastStepsIds(this)
+        if (ids.isEmpty()) return
+        stepsBusy = true
+        updateStepsButtons()
+        HealthSteps.deleteRecords(this, ids) { ok ->
+            stepsBusy = false
+            if (ok) {
+                MockLocationState.clearLastStepsAdd(this)
+                Toast.makeText(
+                    this, R.string.steps_undone, Toast.LENGTH_LONG
+                ).show()
+            } else {
+                Toast.makeText(
+                    this, R.string.steps_undo_failed, Toast.LENGTH_LONG
+                ).show()
+            }
+            updateStepsButtons()
+            refreshSteps()
         }
     }
 

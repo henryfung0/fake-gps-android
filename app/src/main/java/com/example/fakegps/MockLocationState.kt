@@ -380,6 +380,66 @@ object MockLocationState {
             .apply()
     }
 
+    // ---- Health Connect steps (Settings -> Steps) ----
+    const val DEFAULT_STEPS_COUNT = 1000
+    const val DEFAULT_STEPS_MINUTES = 10
+
+    fun loadStepsCount(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt("steps_count", DEFAULT_STEPS_COUNT)
+            .coerceIn(1, HealthSteps.MAX_STEPS)
+
+    fun saveStepsCount(context: Context, count: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt("steps_count", count.coerceIn(1, HealthSteps.MAX_STEPS))
+            .apply()
+    }
+
+    fun loadStepsMinutes(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt("steps_minutes", DEFAULT_STEPS_MINUTES)
+            .coerceIn(1, HealthSteps.MAX_MINUTES)
+
+    fun saveStepsMinutes(context: Context, minutes: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt("steps_minutes", minutes.coerceIn(1, HealthSteps.MAX_MINUTES))
+            .apply()
+    }
+
+    /** Record ids of the last steps add, so it can be undone. */
+    fun saveLastStepsAdd(context: Context, recordIds: List<String>, count: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("steps_last_ids", JSONArray(recordIds).toString())
+            .putInt("steps_last_count", count)
+            .putLong("steps_last_at", System.currentTimeMillis())
+            .apply()
+    }
+
+    fun loadLastStepsIds(context: Context): List<String> {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("steps_last_ids", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun loadLastStepsCount(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt("steps_last_count", 0)
+
+    fun clearLastStepsAdd(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove("steps_last_ids")
+            .remove("steps_last_count")
+            .remove("steps_last_at")
+            .apply()
+    }
+
     // ---- Floating joystick (Settings -> Joystick) ----
     val JOYSTICK_ICONS = listOf("🕹", "📍", "⭐", "🧭", "🎯", "✈️", "🐾", "🍄")
     // Panel elements the user can show/hide in Settings -> Joystick.

@@ -90,6 +90,16 @@ app/src/main/
 - Latitude/longitude are validated and clamped; with jitter enabled, each tick applies up to ±2 m of random offset.
 - The map is rendered by Leaflet from a CDN over OpenStreetMap tiles and communicates with the app through a `JavascriptInterface` bridge.
 
+## Health Connect steps (feature branch)
+
+Settings → 👣 Steps adds step records into Health Connect, spread in
+5-minute chunks over the minutes before now at a walking-like cadence
+(~100 steps/minute). It only adds records; it cannot edit other apps'
+steps, and Health Connect dedupes overlapping activity data by source
+priority. Undo deletes the records from the last add. In Pikmin Bloom,
+choose Settings → Privacy & Steps → Step count → Health Connect
+(Android 14+) and link an activity app such as Google Health first.
+
 ## Notes
 
 - The map and address search need an internet connection; the mock location itself works offline.

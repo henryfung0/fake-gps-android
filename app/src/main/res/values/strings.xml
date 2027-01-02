@@ -357,4 +357,39 @@
     <string name="history_delete_all_title">Delete all history?</string>
     <string name="history_delete_all_message">This deletes all saved routes, recent routes and recent coordinates. This cannot be undone.</string>
     <string name="toast_history_deleted">History deleted</string>
+
+    <!-- Health Connect steps (Settings -> Steps) -->
+    <string name="settings_category_steps">👣 Steps</string>
+    <string name="steps_explain">Add steps into Health Connect. In Pikmin Bloom first choose Settings → Privacy &amp; Steps → Step count → Health Connect (Android 14+), and link an activity app such as Google Health as Pikmin asks. This adds step records — it does not replace your real steps.</string>
+    <string name="steps_status_title">Health Connect</string>
+    <string name="steps_status_checking">Checking Health Connect…</string>
+    <string name="steps_status_granted">✅ Health Connect ready — steps read/write permission granted.</string>
+    <string name="steps_status_not_granted">Health Connect is available, but steps permission is not granted yet.</string>
+    <string name="steps_status_install">Health Connect needs to be installed or updated on this phone first.</string>
+    <string name="steps_status_unavailable">Health Connect is not available on this phone (Android 9+ with the Health Connect app, or Android 14+ built in).</string>
+    <string name="steps_grant_permission">Grant steps permission</string>
+    <string name="steps_open_health_connect">Open Health Connect</string>
+    <string name="steps_open_failed">Could not open Health Connect</string>
+    <string name="steps_permission_failed">Could not open the Health Connect permission screen</string>
+    <string name="steps_count_title">👣 Steps to add</string>
+    <string name="steps_minutes_title">Spread over (minutes, ending now)</string>
+    <string name="steps_minutes_explain">Steps are written in 5-minute chunks over this time, like walking. About 100 steps/minute is a normal walking pace — 1,000 steps ≈ 10 minutes, 10,000 ≈ 100 minutes. If the time crosses midnight, part of the steps count for yesterday.</string>
+    <string name="steps_preview">👣 %1$s steps</string>
+    <string name="steps_cadence">over %1$d minutes · about %2$d steps/minute</string>
+    <string name="steps_cadence_too_fast">⚠️ That is faster than running — spread it over more minutes.</string>
+    <string name="steps_add">➕ Add steps to Health Connect</string>
+    <string name="steps_enter_number">Enter a step number first</string>
+    <string name="steps_added">Added %1$s steps over %2$d minutes. Open Pikmin Bloom and wait for it to sync — it can take a while.</string>
+    <string name="steps_add_failed">Add failed: %1$s</string>
+    <string name="steps_today_title">Today in Health Connect</string>
+    <string name="steps_today_value">Today total: %1$s steps\nAdded by this app today: %2$s steps</string>
+    <string name="steps_today_unknown">Today total: — (grant permission first)</string>
+    <string name="steps_refresh_today">🔄 Refresh today total</string>
+    <string name="steps_undo_last">↩ Undo last add</string>
+    <string name="steps_undo_last_count">↩ Undo last add (%1$s steps)</string>
+    <string name="steps_undone">Last add removed from Health Connect. Pikmin may already have counted it — removing here cannot take it back in the game.</string>
+    <string name="steps_undo_failed">Undo failed — the records may already be gone</string>
+    <string name="steps_warning">Notes: Health Connect dedupes overlapping steps by source priority (Health Connect → Manage data → Data sources and priority → Activity), so another app writing steps for the same minutes can hide part of this. Pikmin may sync slowly or filter records, so test with 100 steps first. Using fake steps/location can break the game rules and risk your account.</string>
+    <string name="steps_rationale_title">👣 Steps permission</string>
+    <string name="steps_rationale_body">Fake GPS asks for Health Connect steps read/write permission only for the Settings → Steps feature: writing the step records you ask it to add, reading today total to show you, and deleting records this app added when you tap Undo. Step data stays on your phone in Health Connect; this app does not upload it anywhere.</string>
 </resources>
