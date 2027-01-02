@@ -76,6 +76,13 @@
     <string name="menu_category">カテゴリ</string>
     <string name="menu_source">ソース</string>
     <string name="menu_spot">スポット</string>
+    <string name="menu_favorite_section">⭐ お気に入り</string>
+    <string name="label_not_interested">興味なし</string>
+    <string name="label_others">その他</string>
+    <string name="action_not_interested">🚫 興味なし</string>
+    <string name="action_undo_not_interested">興味なしを取り消す</string>
+    <string name="toast_not_interested">🚫 興味なし — もう一度ドラッグか取り消しで戻ります</string>
+    <string name="toast_undo_not_interested">戻しました</string>
     <string name="menu_timezone">🕐 タイムゾーン</string>
     <string name="menu_order">並び順</string>
     <string name="menu_columns">列数</string>

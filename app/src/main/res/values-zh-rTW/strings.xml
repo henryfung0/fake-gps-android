@@ -76,6 +76,13 @@
     <string name="menu_category">類別</string>
     <string name="menu_source">來源</string>
     <string name="menu_spot">地點</string>
+    <string name="menu_favorite_section">⭐ 收藏</string>
+    <string name="label_not_interested">沒興趣</string>
+    <string name="label_others">其他</string>
+    <string name="action_not_interested">🚫 沒興趣</string>
+    <string name="action_undo_not_interested">取消沒興趣</string>
+    <string name="toast_not_interested">🚫 沒興趣 — 再拖一次或取消即可移回</string>
+    <string name="toast_undo_not_interested">已移回</string>
     <string name="menu_timezone">🕐 時區</string>
     <string name="menu_order">排序</string>
     <string name="menu_columns">欄數</string>
