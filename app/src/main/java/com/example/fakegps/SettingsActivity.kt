@@ -1529,66 +1529,68 @@ class SettingsActivity : Activity() {
             })
         }
 
-        // Categories always hidden in the Postcards grid, whatever the
-        // Category filter there says.
-        content.addView(TextView(this).apply {
-            text = getString(R.string.settings_postcard_always_hide)
-            textSize = 16f
-            setTextColor(getColor(R.color.text_primary))
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(24) }
-        })
-        val alwaysHide = MockLocationState.loadAlwaysHideCategories(this).toMutableSet()
-        val categories = listOf(
-            "cat", "dog", "bird", "frog", "rabbit", "animals", "unknown",
-            "pokemon", "minions", "sanrio", "disney", "snoopy", "ghibli",
-            "anime", "one-piece", "dragon-ball", "gundam", "mario",
-            "kirby", "chiikawa", "doraemon", "shin-chan", "anpanman",
-            "sumikko", "mofusand", "rilakkuma", "capybara", "spongebob",
-            "sailor-moon", "demon-slayer", "duck", "turtle", "deer",
-            "fox", "dolphin", "dinosaur", "fish", "mt-fuji", "cartoon", "mural"
-        )
-        for (cat in categories) {
-            content.addView(CheckBox(this).apply {
-                text = PostcardsActivity.topicLabelFor(cat, currentLang()) +
-                    if (cat in alwaysHide) "  🚫" else ""
-                textSize = 15f
-                setTextColor(getColor(R.color.text_primary))
-                isChecked = cat in alwaysHide
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(2) }
-                setOnCheckedChangeListener { _, checked ->
-                    if (checked) alwaysHide.add(cat) else alwaysHide.remove(cat)
-                    MockLocationState.saveAlwaysHideCategories(
-                        this@SettingsActivity, alwaysHide
-                    )
-                }
-            })
-        }
-
-        // Same always-hide idea for Source and Spot: ticked values never
-        // show in the Postcards grid and disappear from its filter menu.
+        // Always-hide sections (categories / sources / spots): ticked
+        // values never show in the Postcards grid and disappear from its
+        // filter menu. Each section collapses: tap the heading to
+        // expand/collapse, collapsed by default, choice remembered.
         fun alwaysHideSection(
+            key: String,
             titleRes: Int,
             values: List<Pair<String, String>>,
             hidden: MutableSet<String>,
             save: (Set<String>) -> Unit
         ) {
-            content.addView(TextView(this).apply {
+            var expanded = MockLocationState.loadAlwaysHideSectionExpanded(this, key)
+            val body = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = if (expanded) View.VISIBLE else View.GONE
+            }
+            val arrow = TextView(this).apply {
+                textSize = 16f
+                setTextColor(getColor(R.color.text_primary))
+                setPadding(dp(10), 0, dp(4), 0)
+            }
+            val count = TextView(this).apply {
+                textSize = 14f
+                setTextColor(getColor(R.color.text_secondary))
+            }
+            fun refreshHeader() {
+                arrow.text = if (expanded) "▼" else "▶"
+                count.text = if (hidden.isEmpty()) "" else "🚫 ${hidden.size}"
+            }
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_card)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(16) }
+                setOnClickListener {
+                    expanded = !expanded
+                    body.visibility = if (expanded) View.VISIBLE else View.GONE
+                    MockLocationState.saveAlwaysHideSectionExpanded(
+                        this@SettingsActivity, key, expanded)
+                    refreshHeader()
+                }
+            }
+            header.addView(TextView(this).apply {
                 text = getString(titleRes)
                 textSize = 16f
                 setTextColor(getColor(R.color.text_primary))
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(24) }
+                layoutParams = LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
+            header.addView(count)
+            header.addView(arrow)
+            refreshHeader()
+            content.addView(header)
             for ((value, label) in values) {
-                content.addView(CheckBox(this).apply {
+                body.addView(CheckBox(this).apply {
                     text = label + if (value in hidden) "  🚫" else ""
                     textSize = 15f
                     setTextColor(getColor(R.color.text_primary))
@@ -1600,10 +1602,29 @@ class SettingsActivity : Activity() {
                     setOnCheckedChangeListener { _, checked ->
                         if (checked) hidden.add(value) else hidden.remove(value)
                         save(hidden)
+                        text = label + if (checked) "  🚫" else ""
+                        refreshHeader()
                     }
                 })
             }
+            content.addView(body)
         }
+        val alwaysHide = MockLocationState.loadAlwaysHideCategories(this).toMutableSet()
+        val categories = listOf(
+            "cat", "dog", "bird", "frog", "rabbit", "animals", "unknown",
+            "pokemon", "minions", "sanrio", "disney", "snoopy", "ghibli",
+            "anime", "one-piece", "dragon-ball", "gundam", "mario",
+            "kirby", "chiikawa", "doraemon", "shin-chan", "anpanman",
+            "sumikko", "mofusand", "rilakkuma", "capybara", "spongebob",
+            "sailor-moon", "demon-slayer", "duck", "turtle", "deer",
+            "fox", "dolphin", "dinosaur", "fish", "mt-fuji", "cartoon", "mural"
+        )
+        alwaysHideSection(
+            "categories",
+            R.string.settings_postcard_always_hide,
+            categories.map { it to PostcardsActivity.topicLabelFor(it, currentLang()) },
+            alwaysHide
+        ) { MockLocationState.saveAlwaysHideCategories(this, it) }
         // Sources actually present in the loaded cards (same order as the
         // Postcards filter); fallback list before cards finish loading,
         // plus anything already hidden so it can always be unticked.
@@ -1616,6 +1637,7 @@ class SettingsActivity : Activity() {
         val sourceValues = (PostcardsStore.sources.ifEmpty { knownSources } +
             hiddenSources).distinct()
         alwaysHideSection(
+            "sources",
             R.string.settings_postcard_always_hide_sources,
             sourceValues.map { it to it },
             hiddenSources
@@ -1623,6 +1645,7 @@ class SettingsActivity : Activity() {
         val hiddenSpots =
             MockLocationState.loadAlwaysHideSpots(this).toMutableSet()
         alwaysHideSection(
+            "spots",
             R.string.settings_postcard_always_hide_spots,
             listOf(
                 "mushroom" to getString(R.string.spot_mushroom),

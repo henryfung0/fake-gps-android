@@ -333,6 +333,15 @@ object MockLocationState {
         loadAlwaysHide(context, "postcard_always_hide_spots")
     fun saveAlwaysHideSpots(context: Context, spots: Set<String>) =
         saveAlwaysHide(context, "postcard_always_hide_spots", spots)
+    // Always-hide sections in Settings -> Postcard collapse/expand;
+    // collapsed by default so the long lists don't fill the page.
+    fun loadAlwaysHideSectionExpanded(context: Context, key: String): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean("always_hide_section_expanded_$key", false)
+    fun saveAlwaysHideSectionExpanded(context: Context, key: String, expanded: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean("always_hide_section_expanded_$key", expanded).apply()
+    }
 
     fun loadLaunchPage(context: Context): String {
         val page = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
