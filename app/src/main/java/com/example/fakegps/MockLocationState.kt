@@ -358,6 +358,36 @@ object MockLocationState {
             .edit().putInt("joystick_panel_size_dp", sizeDp.coerceIn(200, 340)).apply()
     }
 
+    /** Joystick pad diameter in dp, independent of panel width. */
+    fun loadJoystickPadSizeDp(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt("joystick_pad_size_dp", 190).coerceIn(100, 300)
+
+    fun saveJoystickPadSizeDp(context: Context, sizeDp: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt("joystick_pad_size_dp", sizeDp.coerceIn(100, 300)).apply()
+    }
+
+    /** Height of buttons on the joystick panel, in dp. */
+    fun loadJoystickButtonSizeDp(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt("joystick_button_size_dp", 48).coerceIn(36, 72)
+
+    fun saveJoystickButtonSizeDp(context: Context, sizeDp: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt("joystick_button_size_dp", sizeDp.coerceIn(36, 72)).apply()
+    }
+
+    /** Wording size of buttons on the joystick panel, in sp. */
+    fun loadJoystickButtonTextSizeSp(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt("joystick_button_text_size_sp", 14).coerceIn(10, 24)
+
+    fun saveJoystickButtonTextSizeSp(context: Context, sizeSp: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt("joystick_button_text_size_sp", sizeSp.coerceIn(10, 24)).apply()
+    }
+
     fun loadJoystickShow(context: Context, key: String): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean("joystick_show_$key", true)

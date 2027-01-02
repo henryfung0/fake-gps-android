@@ -1476,6 +1476,9 @@ class SettingsActivity : Activity() {
     private lateinit var joystickPanelPreviewContainer: LinearLayout
     private lateinit var joystickIconSizeLabel: TextView
     private lateinit var joystickPanelSizeLabel: TextView
+    private lateinit var joystickPadSizeLabel: TextView
+    private lateinit var joystickButtonSizeLabel: TextView
+    private lateinit var joystickButtonTextSizeLabel: TextView
     private val joystickIconButtons = mutableMapOf<String, Button>()
     private lateinit var joystickEnabledCheck: CheckBox
 
@@ -1489,6 +1492,47 @@ class SettingsActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(top) }
         })
+    }
+
+    /** One - / value / + size row; preview rebuilds on every tap. */
+    private fun joystickSizeRow(
+        content: LinearLayout,
+        headingRes: Int,
+        step: Int,
+        load: () -> Int,
+        save: (Int) -> Unit
+    ): TextView {
+        joystickHeading(content, headingRes)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        fun btn(label: String, delta: Int) = Button(this).apply {
+            text = label
+            textSize = 20f
+            minWidth = 0
+            minimumWidth = 0
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(48))
+            setOnClickListener {
+                save(load() + delta)
+                buildJoystickPreviews()
+            }
+        }
+        row.addView(btn("−", -step))
+        val label = TextView(this).apply {
+            textSize = 16f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(getColor(R.color.text_primary))
+            layoutParams = LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        row.addView(label)
+        row.addView(btn("+", step))
+        content.addView(row)
+        return label
     }
 
     private fun buildJoystickContent(content: LinearLayout) {
@@ -1607,6 +1651,21 @@ class SettingsActivity : Activity() {
         panelSizeRow.addView(joystickPanelSizeLabel)
         panelSizeRow.addView(panelSizeButton("+", 10))
         content.addView(panelSizeRow)
+
+        // Pad size is independent of panel size; button height and
+        // button wording size are separate too.
+        joystickPadSizeLabel = joystickSizeRow(
+            content, R.string.settings_joystick_pad_size, 10,
+            { MockLocationState.loadJoystickPadSizeDp(this) },
+            { MockLocationState.saveJoystickPadSizeDp(this, it) })
+        joystickButtonSizeLabel = joystickSizeRow(
+            content, R.string.settings_joystick_button_size, 4,
+            { MockLocationState.loadJoystickButtonSizeDp(this) },
+            { MockLocationState.saveJoystickButtonSizeDp(this, it) })
+        joystickButtonTextSizeLabel = joystickSizeRow(
+            content, R.string.settings_joystick_button_text_size, 1,
+            { MockLocationState.loadJoystickButtonTextSizeSp(this) },
+            { MockLocationState.saveJoystickButtonTextSizeSp(this, it) })
         buildJoystickPreviews()
 
         joystickEnabledCheck = CheckBox(this).apply {
@@ -1671,6 +1730,18 @@ class SettingsActivity : Activity() {
         if (::joystickPanelSizeLabel.isInitialized) {
             joystickPanelSizeLabel.text =
                 "${MockLocationState.loadJoystickPanelSizeDp(this)} dp"
+        }
+        if (::joystickPadSizeLabel.isInitialized) {
+            joystickPadSizeLabel.text =
+                "${MockLocationState.loadJoystickPadSizeDp(this)} dp"
+        }
+        if (::joystickButtonSizeLabel.isInitialized) {
+            joystickButtonSizeLabel.text =
+                "${MockLocationState.loadJoystickButtonSizeDp(this)} dp"
+        }
+        if (::joystickButtonTextSizeLabel.isInitialized) {
+            joystickButtonTextSizeLabel.text =
+                "${MockLocationState.loadJoystickButtonTextSizeSp(this)} sp"
         }
         if (::joystickPanelPreviewContainer.isInitialized) {
             joystickPanelPreviewContainer.removeAllViews()

@@ -287,6 +287,9 @@
     <string name="settings_joystick_icon_size">Icon size</string>
     <string name="settings_joystick_panel_preview">Joystick panel preview</string>
     <string name="settings_joystick_panel_size">Panel size</string>
+    <string name="settings_joystick_pad_size">Joystick pad size</string>
+    <string name="settings_joystick_button_size">Button size</string>
+    <string name="settings_joystick_button_text_size">Button wording size</string>
     <string name="settings_joystick_show">Show on joystick panel</string>
     <string name="joystick_show_coordinate">Coordinate</string>
     <string name="joystick_show_pad">Joystick pad</string>
